@@ -490,6 +490,13 @@ select,input:not([type=checkbox]):not([type=radio]),textarea{border-radius:16px!
 .tab,.mv-tabs button{padding:7px 12px!important;min-height:0!important;font-size:13px!important;border-radius:13px!important}
 input:not([type=checkbox]):not([type=radio]),select{min-height:42px;padding-top:8px!important;padding-bottom:8px!important}
 .sec-h{margin:10px 2px 4px!important}
+
+/* g149 mês slim centralizado */
+#month{height:38px!important;min-height:0!important;line-height:38px!important;padding:0 12px!important;border-radius:14px!important;font-size:14.5px!important;display:flex!important;align-items:center!important;justify-content:center!important;text-align:center!important}
+#month::-webkit-date-and-time-value{display:flex;align-items:center;justify-content:center;width:100%;min-height:0;height:38px;line-height:38px;margin:0;padding:0;text-align:center}
+#month::-webkit-datetime-edit{display:flex;align-items:center;justify-content:center;padding:0;line-height:38px}
+#month::-webkit-calendar-picker-indicator{position:absolute;right:12px;top:50%;transform:translateY(-50%)}
+#month{position:relative}
 </style></head>
 <body>
 <div class="top"><button type="button" id="hamb" aria-label="Abrir menu">☰</button><img class="logo" alt="Logo"><div class="fbrand" id="fin-brand" role="button" tabindex="0">Barber Shop JS</div><button type="button" id="logoutF">Sair</button></div>
