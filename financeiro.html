@@ -416,6 +416,7 @@ html body button.stk-fab.stk-fab.stk-fab.stk-fab:not(.fab-l):not(.fab-c),html bo
 #section-fixed.show-inst>.fx-head,#section-fixed.show-inst>#fixedRows{display:none}
 #fxTabs{margin:0 0 12px}
 #instBox .fx-head{display:flex;gap:10px;margin:0 0 6px}#instBox .fx-head .st{flex:1}
+.td-rows{display:grid;gap:8px;margin-top:8px}
 </style></head>
 <body>
 <div class="top"><button type="button" id="hamb" aria-label="Abrir menu">☰</button><img class="logo" alt="Logo"><div class="fbrand" id="fin-brand" role="button" tabindex="0">Barber Shop JS</div><button type="button" id="logoutF">Sair</button></div>
@@ -867,7 +868,7 @@ async function markMovementPaid(x){try{requireEdit()}catch(e){msg(e.message,true
  d.querySelector('#mpOk').onclick=async()=>{const v=d.querySelector('#mpDate').value;if(!v){d.querySelector('#mpErr').textContent='Escolha o dia.';return}try{await api(`finance_movements?id=eq.${x.id}`,{method:'PATCH',body:JSON.stringify({status:'paid',movement_date:v})});await audit('finance_movements',x.id,'marked_paid',{movement_date:v});stkClose(d);toast('Lançamento atualizado.');await load()}catch(e){d.querySelector('#mpErr').textContent=e.message}};
 }
 function editMovement(x){try{requireEdit()}catch(e){msg(e.message,true);return}editingMv=x;{const w=$('instWrap');if(w)w.hidden=true}$('movementForm').reset();$('kind').value=x.kind;$('date').value=String(x.movement_date).slice(0,10);$('description').value=x.description||'';$('category').value=x.category||'';$('amount').value=x.amount;fillMethodSelects();$('method').value=mvKey(x);$('state').value=x.status==='pending'?'pending':'paid';$('due').value=x.due_date?String(x.due_date).slice(0,10):'';$('save').textContent='Salvar alterações';openFormSheet('movementForm','Editar lançamento','fsErrMov')}
-function mvItems(x){const items=[];if(x.booking_id)items.push({label:'Atendimento',icon:ICO.eye,fn:()=>{go('gestao.html?booking='+encodeURIComponent(x.booking_id))}});
+function mvItems(x){const items=[];items.push({label:'Visualizar',icon:ICO.eye,fn:()=>viewMovement(x)});if(x.booking_id)items.push({label:'Atendimento',icon:ICO.eye,fn:()=>{go('gestao.html?booking='+encodeURIComponent(x.booking_id))}});
  if(canEdit){if(x.status==='pending')items.push({label:x.kind==='income'?'Recebido':'Pago',icon:ICO.check,cls:'ok',fn:()=>markMovementPaid(x)});items.push({label:'Editar',icon:ICO.edit,fn:()=>editMovement(x)});items.push({label:'Cancelar',icon:ICO.x,cls:'danger',fn:()=>cancelMovement(x)})}
  return items}
 $('cfRows').onclick=e=>{const c=e.target.closest('[data-cf]');if(!c)return;const x=allPending.find(v=>String(v.id)===c.dataset.cf);if(!x)return;
@@ -1175,6 +1176,45 @@ async function offerEditNextInstallments(o,p){
   await api(`finance_movements?id=eq.${x.id}`,{method:'PATCH',body:JSON.stringify(body)})}
  toast(`${rows.length} parcela(s) seguinte(s) alterada(s).`);
 }
+
+async function viewMovement(x){
+ const re=/\s*\((\d+)\/(\d+)\)\s*$/,m=String(x.description||'').match(re),today=fmtDate(new Date());
+ const st=x.status==='paid'?(x.kind==='income'?'Recebido':'Pago'):x.status==='pending'?'Pendente':'Cancelado';
+ const d=String(x.due_date||'').slice(0,10);
+ const row=(l,v)=>v?`<div class="td-row"><span>${l}</span><b>${v}</b></div>`:'';
+ let h=`<h3>${esc(x.description||'Lançamento')}</h3><div class="td-rows">`
+  +row('Valor',`<span class="${x.kind==='income'?'green':'red'}">${x.kind==='income'?'':'– '}${money(x.amount)}</span>`)
+  +row('Tipo',esc(kindName(x.kind)))
+  +row('Categoria',esc(x.category||'Geral'))
+  +row('Pagamento',esc(mLabel(x)||'—'))
+  +row('Situação',esc(st)+(x.status==='pending'&&d&&d<today?' (atrasada)':''))
+  +row(x.status==='paid'?(x.kind==='income'?'Recebido em':'Pago em'):'Data do lançamento',dateBR(x.movement_date))
+  +(d?row('Vencimento',dateBR(d)):'')
+  +(x.notes?row('Observação',esc(x.notes)):'')
+  +`</div>`;
+ let sib=[];
+ if(m){try{const base=String(x.description).replace(re,''),n=Number(m[2]);sib=(await api('finance_movements?select=*&status=neq.cancelled&description=like.'+encodeURIComponent(base+' (*/'+n+')')+'&order=due_date.asc.nullsfirst,movement_date.asc&limit=200')).filter(y=>{const k=String(y.description).match(re);return k&&Number(k[2])===n&&String(y.description).replace(re,'')===base})}catch(e){}}
+ if(sib.length>1){const tot=sum(sib,y=>y.amount),paid=sib.filter(y=>y.status==='paid'),pend=sib.filter(y=>y.status==='pending');
+  h+=`<div class="sec-h" style="margin-top:12px">Parcelamento</div><div class="td-rows">`+row('Total da compra',money(tot))+row('Pagas',`${paid.length} · ${money(sum(paid,y=>y.amount))}`)+row('Faltam',`${pend.length} · ${money(sum(pend,y=>y.amount))}`)+`</div><div class="bk-list" style="margin-top:8px">`
+  +sib.map(y=>{const k=String(y.description).match(re),dd=String(y.due_date||y.movement_date).slice(0,10),p=y.status==='paid';return `<div class="td-row" style="${String(y.id)===String(x.id)?'font-weight:800':''}"><span>${k[1]}/${k[2]} · ${p?'paga em '+dateBR(y.movement_date):'vence '+dateBR(dd)}${!p&&dd<today?' · atrasada':''}</span><b>${money(y.amount)}</b></div>`}).join('')+`</div>`}
+ h+=`<div class="actions"><button type="button" class="secondary" id="mvvClose">Fechar</button></div>`;
+ const dlg=stkModal(h);dlg.querySelector('#mvvClose').onclick=()=>stkClose(dlg);
+}
+
+function fxBanner(){
+ try{
+  let b=document.getElementById('fxBanner');
+  if(!b){b=document.createElement('div');b.id='fxBanner';const r=$('rows');r.parentNode.insertBefore(b,r)}
+  const ym=$('month').value;
+  const miss=(mvTab==='pay'&&ym)?recurring.filter(r=>r.active&&!movements.some(m=>m.status!=='cancelled'&&m.description===`${r.description} (${MONTHS[Number(ym.slice(5,7))-1]}/${ym.slice(0,4)})`)):[];
+  if(!miss.length){b.innerHTML='';b.style.display='none';return}
+  b.style.display='';
+  b.innerHTML=`<div class="card" style="margin:0 0 10px;padding:12px 14px"><b>${miss.length} despesa(s) fixa(s) deste mês ainda não lançada(s)</b><div class="small" style="margin:4px 0 10px;opacity:.75">${miss.map(r=>esc(r.description)).join(', ')} · ${money(sum(miss,r=>r.amount))}</div><button type="button" class="secondary" id="fxBannerGo">Lançar em A pagar</button></div>`;
+  b.querySelector('#fxBannerGo').onclick=()=>$('launchFixed').onclick();
+ }catch(e){}
+}
+{const _o=renderMovements;renderMovements=function(){_o.apply(this,arguments);fxBanner()}}
+{const _f=renderFixed;renderFixed=function(){_f.apply(this,arguments);fxBanner()}}
 })();
 </script><script>["gesturestart","gesturechange","gestureend"].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()},{passive:false})});document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});</script>
 <script>
