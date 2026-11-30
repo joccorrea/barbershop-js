@@ -446,6 +446,18 @@ html body button.stk-fab.stk-fab.stk-fab.stk-fab:not(.fab-l):not(.fab-c),html bo
 .mv-tabs button{border-radius:16px!important;box-shadow:0 6px 16px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.16)!important;letter-spacing:.02em}
 .mv-tabs button.on{background:linear-gradient(180deg,#fafafa,#cfd2da)!important;color:#15161a!important;border-color:rgba(255,255,255,.9)!important}
 select,input:not([type=checkbox]):not([type=radio]),textarea{border-radius:16px!important}
+
+/* g145 */
+#todayBox{margin:4px 0 22px!important}
+.gl-ask{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(5,8,14,.45);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);animation:glIn .18s ease}
+.gl-ask>div{width:100%;max-width:340px;border-radius:26px;padding:22px 20px 18px;background:linear-gradient(150deg,rgba(255,255,255,.16),rgba(255,255,255,.04) 55%),rgba(26,27,31,.92);border:1px solid rgba(255,255,255,.18);box-shadow:0 24px 60px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.18);color:#fff;-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5)}
+.gl-ask h4{margin:0 0 8px;font-size:18px}
+.gl-ask p{margin:0 0 18px;font-size:14.5px;line-height:1.5;opacity:.8}
+.gl-ask .gl-b{display:flex;gap:10px}
+.gl-ask button{flex:1;height:50px;border-radius:18px;font-size:16px;font-weight:800;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;box-shadow:0 8px 18px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.18)}
+.gl-ask button.y{background:linear-gradient(180deg,#fafafa,#cfd2da);color:#15161a;border-color:rgba(255,255,255,.8)}
+.gl-ask button:active{transform:scale(.97)}
+@keyframes glIn{from{opacity:0}to{opacity:1}}
 </style></head>
 <body>
 <div class="top"><button type="button" id="hamb" aria-label="Abrir menu">☰</button><img class="logo" alt="Logo"><div class="fbrand" id="fin-brand" role="button" tabindex="0">Barber Shop JS</div><button type="button" id="logoutF">Sair</button></div>
@@ -455,9 +467,9 @@ select,input:not([type=checkbox]):not([type=radio]),textarea{border-radius:16px!
 <main>
 <div id="status" role="status"></div>
 <div id="financeDashboard">
+<div class="today-box" id="todayBox"><div class="td-head"><span>Hoje</span><b id="tdTotal">R$ 0,00</b></div><div class="td-grid"><div data-cxm="cash" data-cxs="today"><span>Dinheiro</span><b id="tdCash">R$ 0,00</b></div><div data-cxm="card" data-cxs="today"><span>Cartão</span><b id="tdCard">R$ 0,00</b></div><div data-cxm="pix" data-cxs="today"><span>Pix</span><b id="tdPix">R$ 0,00</b></div></div><div class="td-grid two"><button type="button" class="tdb" data-td="srv"><span>Serviços</span><b id="tdSrv">R$ 0,00</b></button><button type="button" class="tdb" data-td="prod"><span>Produtos</span><b id="tdProd">R$ 0,00</b></button><button type="button" class="tdb" data-td="cred"><span>Crédito e pacotes</span><b id="tdCred">R$ 0,00</b></button></div><div class="td-note">Serviços e produtos já com desconto, pelo valor recebido em dinheiro, Pix ou cartão (o que foi pago com crédito já contou na compra do crédito). Toque em um quadradinho para ver os detalhes.</div></div>
 <h1>Financeiro</h1><p class="muted">Feche atendimentos com pagamentos divididos, controle recebíveis, estoque e resultado mensal.</p>
 <div class="toolbar"><div class="field"><label for="month">Mês de referência</label><input type="month" id="month"></div><button id="refresh">Atualizar</button><button class="secondary" id="exportCsv">Exportar lançamentos CSV</button></div>
-<div class="today-box" id="todayBox"><div class="td-head"><span>Hoje</span><b id="tdTotal">R$ 0,00</b></div><div class="td-grid"><div data-cxm="cash" data-cxs="today"><span>Dinheiro</span><b id="tdCash">R$ 0,00</b></div><div data-cxm="card" data-cxs="today"><span>Cartão</span><b id="tdCard">R$ 0,00</b></div><div data-cxm="pix" data-cxs="today"><span>Pix</span><b id="tdPix">R$ 0,00</b></div></div><div class="td-grid two"><button type="button" class="tdb" data-td="srv"><span>Serviços</span><b id="tdSrv">R$ 0,00</b></button><button type="button" class="tdb" data-td="prod"><span>Produtos</span><b id="tdProd">R$ 0,00</b></button><button type="button" class="tdb" data-td="cred"><span>Crédito e pacotes</span><b id="tdCred">R$ 0,00</b></button></div><div class="td-note">Serviços e produtos já com desconto, pelo valor recebido em dinheiro, Pix ou cartão (o que foi pago com crédito já contou na compra do crédito). Toque em um quadradinho para ver os detalhes.</div></div>
 <details class="fold" id="detMes"><summary>Ver detalhes do mês</summary>
 <div class="cards big3">
 <div class="card"><div class="label">Entrou</div><div class="value green" id="income">R$ 0,00</div></div>
@@ -1197,7 +1209,7 @@ async function offerEditNextInstallments(o,p){
  const idx=Number(m[1]),n=Number(m[2]),base=String(o.description).replace(re,'');
  const rows=(await api('finance_movements?select=*&status=eq.pending&description=like.'+encodeURIComponent(base+' (*/'+n+')')+'&limit=200')).filter(x=>{const mm=String(x.description||'').match(re);return mm&&Number(mm[2])===n&&Number(mm[1])>idx&&String(x.description).replace(re,'')===base});
  if(!rows.length)return;
- if(!confirm(`Quer alterar as próximas parcelas também?\n\nSim (OK): muda as ${rows.length} parcela(s) seguinte(s) pendente(s).\nNão (Cancelar): só esta parcela fica alterada.`))return;
+ if(!await glassAsk('Alterar as próximas parcelas?',`Sim muda também as ${rows.length} parcela(s) seguinte(s) pendente(s). Não altera só esta parcela.`,'Sim','Não'))return;
  const newBase=String(p.description||'').replace(re,''),od=String(o.due_date||o.movement_date||'').slice(8,10),nd=String(p.due_date||p.movement_date||'').slice(8,10),dayChanged=nd&&od&&nd!==od;
  const skip=['movement_date','due_date','status','description','created_by'],patch={};Object.keys(p).forEach(k=>{if(!skip.includes(k))patch[k]=p[k]});
  for(const x of rows){const mm=String(x.description).match(re),body={...patch,description:`${newBase} (${mm[1]}/${n})`};
@@ -1244,6 +1256,9 @@ function fxBanner(){
 }
 {const _o=renderMovements;renderMovements=function(){_o.apply(this,arguments);fxBanner()}}
 {const _f=renderFixed;renderFixed=function(){_f.apply(this,arguments);fxBanner()}}
+
+function glassAsk(title,text,yes,no){return new Promise(res=>{const o=document.createElement('div');o.className='gl-ask';o.innerHTML=`<div><h4>${esc(title)}</h4><p>${esc(text)}</p><div class="gl-b"><button type="button" data-n>${esc(no)}</button><button type="button" class="y" data-y>${esc(yes)}</button></div></div>`;const done=v=>{o.remove();res(v)};o.querySelector('[data-y]').onclick=()=>done(true);o.querySelector('[data-n]').onclick=()=>done(false);document.body.appendChild(o)})}
+{const _l=load,autoDone={};load=async function(){await _l.apply(this,arguments);try{const ym=$('month').value,cur=fmtDate(new Date()).slice(0,7);if(ym!==cur||autoDone[ym]||!canEdit||!recurring||!recurring.some(r=>r.active))return;const miss=recurring.some(r=>r.active&&!movements.some(m=>m.status!=='cancelled'&&m.description===`${r.description} (${MONTHS[Number(ym.slice(5,7))-1]}/${ym.slice(0,4)})`));autoDone[ym]=1;if(miss)await $('launchFixed').onclick()}catch(e){}}}
 })();
 </script><script>["gesturestart","gesturechange","gestureend"].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()},{passive:false})});document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});</script>
 <script>
