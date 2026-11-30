@@ -411,6 +411,11 @@ html body button.stk-fab.stk-fab.stk-fab.stk-fab:not(.fab-l):not(.fab-c),html bo
 .td-bub .td-bv{flex:none;white-space:nowrap}
 
 #cardDue{cursor:pointer;position:relative;-webkit-tap-highlight-color:transparent}#cardDue::after{content:"›";position:absolute;right:14px;top:10px;font-size:20px;opacity:.55}#cardDue:active{transform:scale(.98)}
+
+#section-fixed.show-inst .stk-fab{display:none!important}
+#section-fixed.show-inst>.fx-head,#section-fixed.show-inst>#fixedRows{display:none}
+#fxTabs{margin:0 0 12px}
+#instBox .fx-head{display:flex;gap:10px;margin:0 0 6px}#instBox .fx-head .st{flex:1}
 </style></head>
 <body>
 <div class="top"><button type="button" id="hamb" aria-label="Abrir menu">☰</button><img class="logo" alt="Logo"><div class="fbrand" id="fin-brand" role="button" tabindex="0">Barber Shop JS</div><button type="button" id="logoutF">Sair</button></div>
@@ -527,6 +532,8 @@ html body button.stk-fab.stk-fab.stk-fab.stk-fab:not(.fab-l):not(.fab-c),html bo
 <div id="commRows" class="bk-list"></div>
 </section>
 <section class="section" id="section-fixed">
+<div class="mv-tabs" id="fxTabs" style="grid-template-columns:repeat(2,1fr)"><button type="button" data-fxt="fix" class="on">Fixas</button><button type="button" data-fxt="inst">Parcelas</button></div>
+<div id="instBox" hidden></div>
 <div class="fx-head"><div class="st"><span>Total mensal ativo</span><b id="fixedTotal">R$ 0,00</b></div><button id="launchFixed" class="secondary mini">Lançar despesas do mês</button></div>
 <div id="fixedRows" class="bk-list"></div>
 <button type="button" class="stk-fab" id="fixAdd" aria-label="Nova despesa fixa" title="Nova despesa fixa">+</button>
@@ -854,7 +861,11 @@ function audit(table,id,action,newData){return api('finance_audit_log',{method:'
 function requireEdit(){if(!canEdit)throw Error('Seu usuário está em modo somente leitura.')}
 $('movementForm').onsubmit=async e=>{e.preventDefault();try{requireEdit();const st=$('state').value,p={kind:$('kind').value,movement_date:$('date').value,description:$('description').value.trim(),category:$('category').value.trim()||'Geral',amount:Number($('amount').value),...pmv($('method').value),status:st,due_date:st==='pending'?($('due').value||null):null,created_by:uid()};if(!p.description||p.amount<=0)throw Error('Informe descrição e valor maior que zero.');const __n=editingMv?1:Math.max(1,Math.min(60,Math.floor(Number($('inst').value)||1)));if(editingMv){delete p.created_by;await api(`finance_movements?id=eq.${editingMv.id}`,{method:'PATCH',body:JSON.stringify(p)});await audit('finance_movements',editingMv.id,'edited',p);editingMv=null}else if(__n>1){const base=String($('due').value||p.movement_date).slice(0,10),[by,bm,bd]=base.split('-').map(Number),rows=[];for(let i=0;i<__n;i++){const t=new Date(by,bm-1+i,1),last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate(),dd=`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(Math.min(bd,last)).padStart(2,'0')}`;rows.push({...p,description:`${p.description} (${i+1}/${__n})`,status:'pending',movement_date:dd,due_date:dd})}await api('finance_movements',{method:'POST',body:JSON.stringify(rows)})}else await api('finance_movements',{method:'POST',body:JSON.stringify(p)});closeFormSheet();toast('Lançamento salvo.');$('save').textContent='Salvar lançamento';$('movementForm').reset();$('date').value=fmtDate(new Date());await load()}catch(e){$('fsErrMov').textContent=e.message;if(!document.querySelector('[data-fs-form]'))msg(e.message,true)}};
 async function cancelMovement(x){if(!confirm('Cancelar este lançamento? Ele sai da lista e dos totais.'))return;try{requireEdit();await api(`finance_movements?id=eq.${x.id}`,{method:'PATCH',body:JSON.stringify({status:'cancelled'})});await audit('finance_movements',x.id,'cancelled');toast('Lançamento cancelado.');await load()}catch(e){msg(e.message,true)}}
-async function markMovementPaid(x){try{requireEdit();await api(`finance_movements?id=eq.${x.id}`,{method:'PATCH',body:JSON.stringify({status:'paid',movement_date:fmtDate(new Date())})});await audit('finance_movements',x.id,'marked_paid');toast('Lançamento atualizado.');await load()}catch(e){msg(e.message,true)}}
+async function markMovementPaid(x){try{requireEdit()}catch(e){msg(e.message,true);return}
+ const isInc=x.kind==='income',d=stkModal(`<h3>${isInc?'Data do recebimento':'Data do pagamento'}</h3><div class="small" style="margin:0 0 10px;opacity:.75">${esc(x.description||'')} · ${money(x.amount)}</div><div class="field"><label>Dia em que foi ${isInc?'recebido':'pago'}</label><input id="mpDate" type="date" value="${fmtDate(new Date())}"></div><div class="fs-err" id="mpErr"></div><div class="actions"><button type="button" id="mpOk">Confirmar</button><button type="button" class="secondary" id="mpNo">Cancelar</button></div>`);
+ d.querySelector('#mpNo').onclick=()=>stkClose(d);
+ d.querySelector('#mpOk').onclick=async()=>{const v=d.querySelector('#mpDate').value;if(!v){d.querySelector('#mpErr').textContent='Escolha o dia.';return}try{await api(`finance_movements?id=eq.${x.id}`,{method:'PATCH',body:JSON.stringify({status:'paid',movement_date:v})});await audit('finance_movements',x.id,'marked_paid',{movement_date:v});stkClose(d);toast('Lançamento atualizado.');await load()}catch(e){d.querySelector('#mpErr').textContent=e.message}};
+}
 function editMovement(x){try{requireEdit()}catch(e){msg(e.message,true);return}editingMv=x;{const w=$('instWrap');if(w)w.hidden=true}$('movementForm').reset();$('kind').value=x.kind;$('date').value=String(x.movement_date).slice(0,10);$('description').value=x.description||'';$('category').value=x.category||'';$('amount').value=x.amount;fillMethodSelects();$('method').value=mvKey(x);$('state').value=x.status==='pending'?'pending':'paid';$('due').value=x.due_date?String(x.due_date).slice(0,10):'';$('save').textContent='Salvar alterações';openFormSheet('movementForm','Editar lançamento','fsErrMov')}
 function mvItems(x){const items=[];if(x.booking_id)items.push({label:'Atendimento',icon:ICO.eye,fn:()=>{go('gestao.html?booking='+encodeURIComponent(x.booking_id))}});
  if(canEdit){if(x.status==='pending')items.push({label:x.kind==='income'?'Recebido':'Pago',icon:ICO.check,cls:'ok',fn:()=>markMovementPaid(x)});items.push({label:'Editar',icon:ICO.edit,fn:()=>editMovement(x)});items.push({label:'Cancelar',icon:ICO.x,cls:'danger',fn:()=>cancelMovement(x)})}
@@ -964,6 +975,7 @@ function renderInsights(){
  $('chartMonths').innerHTML=barChart(ms.map(m=>MONTHS[Number(m.slice(5,7))-1]),ms.map(m=>sum(hist6.filter(x=>x.kind==='income'&&String(x.movement_date).startsWith(m)),x=>x.amount)),ms.map(m=>sum(hist6.filter(x=>isExp(x.kind)&&String(x.movement_date).startsWith(m)),x=>x.amount)),'Receitas e despesas dos últimos 6 meses');
 }
 function renderFixed(){
+ if(fxTab==='inst')loadInstallments();
  $('fixedRows').innerHTML=recurring.length?recurring.map(r=>`<div class="bk${r.active?'':' off'}" data-fx="${r.id}"><div class="bk-top"><div class="bk-when"><span class="bk-mon">dia</span><b>${String(r.due_day).padStart(2,'0')}</b></div><div class="bk-main"><b>${esc(r.description)}</b><div class="small">${esc(r.category||'')}</div></div><div class="bk-side"><b class="red">${money(r.amount)}</b><span class="tag ${r.active?'':'off'}">${r.active?'Ativa':'Pausada'}</span></div></div></div>`).join(''):emptyBox('Nenhuma despesa fixa cadastrada. Toque em + para cadastrar.');
  $('fixedTotal').textContent=money(sum(recurring.filter(r=>r.active),r=>r.amount));
 }
@@ -1124,6 +1136,30 @@ async function dueDetail(r){
  +(m.notes?`<div class="td-row"><span>Obs.</span><b>${esc(m.notes)}</b></div>`:'')
  +(m.booking_id?`<button type="button" class="td-bub" data-duego="${esc(m.booking_id)}" style="justify-content:center;font-weight:800">Abrir atendimento no dia</button>`:''));
 }
+
+
+var fxTab='fix';
+async function loadInstallments(){
+ const box=$('instBox');if(!box)return;
+ try{
+  const rows=await api('finance_movements?select=*&status=neq.cancelled&description=like.'+encodeURIComponent('*/*)')+'&order=due_date.asc.nullsfirst,movement_date.asc&limit=1000');
+  const re=/\s*\((\d+)\/(\d+)\)\s*$/,list=rows.filter(x=>re.test(x.description||'')).sort((a,b)=>String(a.due_date||a.movement_date).localeCompare(String(b.due_date||b.movement_date)));
+  const today=fmtDate(new Date()),pend=list.filter(x=>x.status==='pending');
+  const late=pend.filter(x=>String(x.due_date||x.movement_date).slice(0,10)<today);
+  let h=`<div class="fx-head"><div class="st"><span>Parcelas a pagar</span><b>${money(sum(pend.filter(x=>x.kind!=='income'),x=>x.amount))}</b></div><div class="st"><span>${pend.length} pendente(s)${late.length?' · '+late.length+' atrasada(s)':''}</span><b class="${late.length?'red':''}">${late.length?money(sum(late,x=>x.amount)):'em dia'}</b></div></div>`;
+  if(!list.length)h+='<div class="empty">Nenhuma parcela lançada. Ao criar um lançamento com mais de 1 parcela, elas aparecem aqui.</div>';
+  let curM='';
+  list.forEach(x=>{const d=String(x.due_date||x.movement_date).slice(0,10),m=d.slice(0,7);if(m!==curM){curM=m;const mm=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][Number(m.slice(5,7))-1];const tot=sum(list.filter(y=>y.status==='pending'&&String(y.due_date||y.movement_date).slice(0,7)===m),y=>y.amount);h+=`<div class="sec-h">${mm} de ${m.slice(0,4)}${tot?` · <span class="red">${money(tot)} a pagar</span>`:''}</div>`}
+   const paid=x.status==='paid',isLate=!paid&&d<today;
+   h+=`<div class="bk" data-inst="${x.id}"><div class="bk-top">${dayBox(d,isLate?'late':'')}<div class="bk-main"><b>${esc(x.description)}</b><div class="small">${esc(x.category||'')}${paid?' · paga em '+dateBR(x.movement_date):' · vence '+dateBR(d)}${isLate?' · atrasada':''}</div></div><div class="bk-side"><b class="${x.kind==='income'?'green':'red'}">${x.kind==='income'?'':'– '}${money(x.amount)}</b><span class="tag ${paid?'':'off'}">${paid?'Paga':'Pendente'}</span></div></div></div>`});
+  box.innerHTML=h;box._rows=list;
+ }catch(e){box.innerHTML=`<div class="empty">Não foi possível carregar as parcelas: ${esc(e.message)}</div>`}
+}
+function fxSetTab(t){fxTab=t;const sec=$('section-fixed');sec.classList.toggle('show-inst',t==='inst');document.querySelectorAll('#fxTabs [data-fxt]').forEach(b=>b.classList.toggle('on',b.dataset.fxt===t));$('instBox').hidden=t!=='inst';if(t==='inst')loadInstallments()}
+document.addEventListener('click',function(e){
+ const tb=e.target.closest('#fxTabs [data-fxt]');if(tb){fxSetTab(tb.dataset.fxt);return}
+ const c=e.target.closest('#instBox [data-inst]');if(c){const box=$('instBox'),x=(box._rows||[]).find(v=>String(v.id)===c.dataset.inst);if(x)popMenu(c,mvItems(x))}
+});
 
 })();
 </script><script>["gesturestart","gesturechange","gestureend"].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()},{passive:false})});document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});</script>
