@@ -458,6 +458,16 @@ select,input:not([type=checkbox]):not([type=radio]),textarea{border-radius:16px!
 .gl-ask button.y{background:linear-gradient(180deg,#fafafa,#cfd2da);color:#15161a;border-color:rgba(255,255,255,.8)}
 .gl-ask button:active{transform:scale(.97)}
 @keyframes glIn{from{opacity:0}to{opacity:1}}
+
+/* g146 slim */
+#todayBox{border-radius:22px!important;padding:12px 12px 12px!important;margin:2px 0 16px!important;box-shadow:0 12px 28px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 0 rgba(0,0,0,.35)!important}
+#todayBox .td-head{margin-bottom:8px!important}
+#todayBox .td-head span{font-size:11px!important;letter-spacing:.2em}
+#todayBox .td-head b{font-size:22px!important}
+#todayBox .td-grid{gap:7px!important}
+#todayBox .td-grid>div{border-radius:14px!important;padding:7px 4px!important;box-shadow:0 5px 12px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.16)!important;min-height:0!important}
+#todayBox .td-grid span{font-size:9.5px!important;letter-spacing:.06em;line-height:1.15}
+#todayBox .td-grid b{font-size:13.5px!important;margin-top:2px}
 </style></head>
 <body>
 <div class="top"><button type="button" id="hamb" aria-label="Abrir menu">☰</button><img class="logo" alt="Logo"><div class="fbrand" id="fin-brand" role="button" tabindex="0">Barber Shop JS</div><button type="button" id="logoutF">Sair</button></div>
@@ -467,7 +477,7 @@ select,input:not([type=checkbox]):not([type=radio]),textarea{border-radius:16px!
 <main>
 <div id="status" role="status"></div>
 <div id="financeDashboard">
-<div class="today-box" id="todayBox"><div class="td-head"><span>Hoje</span><b id="tdTotal">R$ 0,00</b></div><div class="td-grid"><div data-cxm="cash" data-cxs="today"><span>Dinheiro</span><b id="tdCash">R$ 0,00</b></div><div data-cxm="card" data-cxs="today"><span>Cartão</span><b id="tdCard">R$ 0,00</b></div><div data-cxm="pix" data-cxs="today"><span>Pix</span><b id="tdPix">R$ 0,00</b></div></div><div class="td-grid two"><button type="button" class="tdb" data-td="srv"><span>Serviços</span><b id="tdSrv">R$ 0,00</b></button><button type="button" class="tdb" data-td="prod"><span>Produtos</span><b id="tdProd">R$ 0,00</b></button><button type="button" class="tdb" data-td="cred"><span>Crédito e pacotes</span><b id="tdCred">R$ 0,00</b></button></div><div class="td-note">Serviços e produtos já com desconto, pelo valor recebido em dinheiro, Pix ou cartão (o que foi pago com crédito já contou na compra do crédito). Toque em um quadradinho para ver os detalhes.</div></div>
+<div class="today-box" id="todayBox"><div class="td-head"><span>Hoje</span><b id="tdTotal">R$ 0,00</b></div><div class="td-grid"><div data-cxm="cash" data-cxs="today"><span>Dinheiro</span><b id="tdCash">R$ 0,00</b></div><div data-cxm="card" data-cxs="today"><span>Cartão</span><b id="tdCard">R$ 0,00</b></div><div data-cxm="pix" data-cxs="today"><span>Pix</span><b id="tdPix">R$ 0,00</b></div></div><div class="td-grid two"><button type="button" class="tdb" data-td="srv"><span>Serviços</span><b id="tdSrv">R$ 0,00</b></button><button type="button" class="tdb" data-td="prod"><span>Produtos</span><b id="tdProd">R$ 0,00</b></button><button type="button" class="tdb" data-td="cred"><span>Crédito e pacotes</span><b id="tdCred">R$ 0,00</b></button></div></div>
 <h1>Financeiro</h1><p class="muted">Feche atendimentos com pagamentos divididos, controle recebíveis, estoque e resultado mensal.</p>
 <div class="toolbar"><div class="field"><label for="month">Mês de referência</label><input type="month" id="month"></div><button id="refresh">Atualizar</button><button class="secondary" id="exportCsv">Exportar lançamentos CSV</button></div>
 <details class="fold" id="detMes"><summary>Ver detalhes do mês</summary>
