@@ -575,7 +575,7 @@ function msg(s,error=false){const fe=error&&document.querySelector('[data-fs-for
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function getSession(){try{const s=JSON.parse(localStorage.getItem(SESSION)||'null');return s?.access_token?s:null}catch{return null}}
 function uid(){try{return session?.user?.id||JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub||null}catch{return null}}
-async function api(path,opt={}){if(!session?.access_token)throw Error('Sessão não encontrada. Entre na gestão e abra o Financeiro pelo menu.');const h={'apikey':KEY,'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json','Prefer':opt.prefer||'return=representation',...(opt.headers||{})};const r=await fetch(SUPABASE_URL+'/rest/v1/'+path,{...opt,headers:h});const t=await r.text();if(!r.ok){let m=t;try{const j=JSON.parse(t);m=j.message||j.details||j.hint||j.code||t}catch{}throw Error('Supabase: '+m)}return t?JSON.parse(t):null}
+async function api(path,opt={}){if(!session?.access_token)throw Error('Sessão não encontrada. Entre na gestão e abra o Financeiro pelo menu.');const h={'apikey':KEY,'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json','Prefer':opt.prefer||'return=representation',...(opt.headers||{})};let r=await fetch(SUPABASE_URL+'/rest/v1/'+path,{...opt,headers:h});if(r.status===401&&session.refresh_token){try{const rr=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:session.refresh_token})});const j=await rr.json().catch(()=>({}));if(!rr.ok||!j.access_token)throw Error('x');session={...session,access_token:j.access_token,refresh_token:j.refresh_token||session.refresh_token};localStorage.setItem(SESSION,JSON.stringify(session));h.Authorization='Bearer '+session.access_token;r=await fetch(SUPABASE_URL+'/rest/v1/'+path,{...opt,headers:h})}catch(e){throw Error('Sessão expirada. Entre novamente na gestão e abra o Financeiro pelo menu.')}}const t=await r.text();if(!r.ok){let m=t;try{const j=JSON.parse(t);m=j.message||j.details||j.hint||j.code||t}catch{}throw Error('Supabase: '+m)}return t?JSON.parse(t):null}
 function monthRange(){const v=$('month').value||fmtDate(now).slice(0,7);return [v+'-01',v+'-'+new Date(Number(v.slice(0,4)),Number(v.slice(5,7)),0).getDate()]}
 function qsDate(d){return encodeURIComponent(d)}
 function kindName(k){return({income:'Receita',expense:'Despesa',investment:'Investimento',pro_labore:'Pró-labore',refund:'Reembolso'})[k]||k}
@@ -826,8 +826,7 @@ function stkAdjust(id){
    if(type==='purchase'&&cost>0)patch.cost_price=cost;
    await api(`finance_products?id=eq.${p.id}`,{method:'PATCH',body:JSON.stringify(patch)});
    await api('finance_stock_movements',{method:'POST',body:JSON.stringify({product_id:p.id,movement_type:type,quantity:qty,unit_cost:type==='purchase'?cost:Number(p.cost_price||0),description:type==='purchase'?'Compra/entrada':'Perda/avaria',movement_date:fmtDate(new Date()),created_by:uid()})});
-   if(type==='purchase'&&cost>0)await api('finance_movements',{method:'POST',body:JSON.stringify({kind:'expense',movement_date:fmtDate(new Date()),description:`Compra de estoque: ${p.name}`,category:'Estoque',amount:Math.round(qty*cost*100)/100,payment_method:'other',status:'paid',created_by:uid()})});
-   stkClose(d);msg(type==='purchase'?'Compra registrada.':'Perda registrada.');await load();
+   stkClose(d);msg(type==='purchase'?'Entrada no estoque registrada (a despesa não foi lançada).':'Perda registrada.');await load();
   }catch(er){err(er.message);btn.disabled=false;btn.textContent=type==='purchase'?'Registrar compra':'Registrar perda'}
  };
 }
@@ -1130,7 +1129,7 @@ async function dueDetail(r){
 <script>
 (function(){
  var RB=/^(voltar|cancelar|fechar|voltar à agenda)$/i,RS=/^(salvar\b.*|gravar|confirmar venda.*)$/i,RD=/^excluir$/i,RP=/^[＋+]$/;
- function cls(b){if(b.dataset.bb||b.classList.contains("mini")||b.closest(".pay-foot,.pay-head,.pay-picker"))return null;var t=(b.textContent||"").trim();if(!t||t.length>40)return null;if(RP.test(t)&&(b.getAttribute("aria-label")||b.title))return"plus";return RS.test(t)?"save":RB.test(t)?"back":RD.test(t)?"del":null}
+ function cls(b){if(b.dataset.bb||b.classList.contains("mini")||b.classList.contains("pop-i")||b.closest(".pop,.pop-menu")||b.closest(".pay-foot,.pay-head,.pay-picker"))return null;var t=(b.textContent||"").trim();if(!t||t.length>40)return null;if(RP.test(t)&&(b.getAttribute("aria-label")||b.title))return"plus";return RS.test(t)?"save":RB.test(t)?"back":RD.test(t)?"del":null}
  function run(){
   var hit=[];
   [].slice.call(document.querySelectorAll("button:not([data-bb])")).forEach(function(b){var k=cls(b);if(k){b.dataset.bb=k;b.classList.add("bb-btn","bb-"+k);if(k!=="plus"){var t=(b.textContent||"").trim();b.setAttribute("aria-label",t);b.title=t;hit.push(b)}}});
