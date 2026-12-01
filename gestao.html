@@ -439,7 +439,7 @@ button.cb-pill{cursor:pointer;font-family:inherit}
 <nav class="menu" id="menu">
 <div class="menu-brand"><img class="logo" alt="Logo"><b>Barber Shop JS</b></div>
 <button data-page="agenda">Agenda</button><button data-page="notifications">Notificações<span class="nt-badge hidden" id="nt-badge"></span></button><button data-page="settings">Configurações</button>
-<button data-page="clients">Clientes</button><button data-page="birthdays">Aniversários</button>
+<button data-page="clients">Clientes</button><button data-page="birthdays">Aniversários</button><button data-page="recurrence">Recorrência</button>
 <button id="cash-menu" type="button">Caixa</button><button id="finance-menu" type="button">Financeiro</button>
 </nav>
 <div id="app"></div>
@@ -1764,9 +1764,9 @@ let rolePerms={};
 const roleKey=r=>(r==="barber"||r==="cashier")?r:"manager";
 const rpBase=r=>({...DEFAULT_RP[roleKey(r)],...(rolePerms[roleKey(r)]||{})});
 function can(k){const m=window.__me;return !m||m.owner||!!(m.perms&&m.perms[k])}
-function guardPage(p){const m=window.__me;if(!m||m.owner)return p;if(["settings-hours","settings-professionals","settings-messages","settings-payments","settings-roles"].includes(p))return can("catalog_edit")?"settings":"agenda";if((p==="clients"||p==="birthdays")&&!can("clients_view"))return "agenda";if(["settings","services","products","packages","combos","promotions"].includes(p)&&!can("catalog_edit"))return "agenda";return p}
+function guardPage(p){const m=window.__me;if(!m||m.owner)return p;if(["settings-hours","settings-professionals","settings-messages","settings-payments","settings-roles"].includes(p))return can("catalog_edit")?"settings":"agenda";if((p==="clients"||p==="birthdays"||p==="recurrence")&&!can("clients_view"))return "agenda";if(["settings","services","products","packages","combos","promotions"].includes(p)&&!can("catalog_edit"))return "agenda";return p}
 async function loadMe(){try{const r=await api("rpc/app_me",{method:"POST",body:"{}"});window.__me=r;window.__myBarberId=r&&!r.owner?r.barber_id:null}catch(e){window.__me=null}applyMenuPerms()}
-function applyMenuPerms(){const m=window.__me;const set=(sel,show)=>{const el=$(sel);if(el)el.classList.toggle("hidden",!show)};set('[data-page="settings"]',!m||m.owner||can("catalog_edit"));set('[data-page="clients"]',can("clients_view"));set('[data-page="birthdays"]',can("clients_view"));set("#finance-menu",can("finance_view"));set("#cash-menu",can("finance_view"))}
+function applyMenuPerms(){const m=window.__me;const set=(sel,show)=>{const el=$(sel);if(el)el.classList.toggle("hidden",!show)};set('[data-page="settings"]',!m||m.owner||can("catalog_edit"));set('[data-page="clients"]',can("clients_view"));set('[data-page="birthdays"]',can("clients_view"));set('[data-page="recurrence"]',can("clients_view"));set("#finance-menu",can("finance_view"));set("#cash-menu",can("finance_view"))}
 async function staffCall(action,extra={}){const r=await fetch(SB+"/functions/v1/staff-admin",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({action,...extra})});const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw Error(j.error||("Falha ("+r.status+")"));return j}
 function permSwitches(cur,pfx){return PERM_DEFS.map(([k,t,h])=>`<label class="perm-row"><span><b>${t}</b>${h?`<small>${h}</small>`:""}</span><input type="checkbox" class="sw" data-${pfx}="${k}" ${cur[k]?"checked":""}></label>`).join("")}
 function bindPermSwitches(host,pfx,cur){host.querySelectorAll(`[data-${pfx}]`).forEach(inp=>inp.onchange=()=>{const k=inp.dataset[pfx];cur[k]=inp.checked;if(k==="finance_edit"&&inp.checked){cur.finance_view=true;const v=host.querySelector(`[data-${pfx}="finance_view"]`);if(v)v.checked=true}if(k==="finance_view"&&!inp.checked){cur.finance_edit=false;const v=host.querySelector(`[data-${pfx}="finance_edit"]`);if(v)v.checked=false}})}
@@ -1807,6 +1807,36 @@ function changePasswordSheet(){
 
 function mins(id){let v=val(id);if(!v)return null;let [h,m]=v.split(":").map(Number);return h*60+m}
 $("#app").addEventListener("submit",async e=>{if(e.target.id!=="hours-form")return;e.preventDefault();try{for(const x of hours){let wd=x.weekday,o=mins("o-"+wd),c=mins("c-"+wd),ls=mins("ls-"+wd),le=mins("le-"+wd);if((o==null)!=(c==null))throw Error("Informe abertura e fechamento ou deixe ambos vazios.");if(o!=null&&c<=o)throw Error("Fechamento deve ser depois da abertura: "+DW[wd]);await api(`business_hours?weekday=eq.${wd}`,{method:"PATCH",body:JSON.stringify({open_min:o,close_min:c,lunch_start:ls,lunch_end:le})})}await loadHours();notice="Horários atualizados.";renderNotice("success")}catch(err){$("#notice").innerHTML=`<div class="notice error">${esc(err.message)}</div>`}});
+async function loadRecurrence(){try{
+ const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"),T0=new Date();T0.setHours(0,0,0,0);const today=iso(T0),DAY=864e5,toD=s=>new Date(s+"T00:00:00"),diff=(a,b)=>Math.round((toD(a)-toD(b))/DAY),br=s=>s.slice(8,10)+"/"+s.slice(5,7),k11=p=>String(p||"").replace(/\D/g,"").slice(-11);
+ const from=iso(new Date(T0.getTime()-540*DAY));
+ const [done,fut,cl]=await Promise.all([api(`bookings?select=client_name,client_phone,date&status=in.(finalized,completed)&date=gte.${from}&date=lte.${today}&order=date.asc&limit=6000`),api(`bookings?select=client_phone&status=in.(confirmed,pending)&date=gte.${today}&limit=3000`),api("clients?select=name,phone,nickname&limit=5000").catch(()=>[])]);
+ const info={};(cl||[]).forEach(c=>{info[k11(c.phone)]=c});const booked=new Set((fut||[]).map(b=>k11(b.client_phone)));
+ const by={};(done||[]).forEach(b=>{const k=k11(b.client_phone);if(!k)return;(by[k]=by[k]||{name:b.client_name,phone:b.client_phone,dates:new Set()}).dates.add(b.date)});
+ const sentKey=(k,last)=>"rec_sent_"+k+"_"+last,isSent=(k,last)=>{try{return !!localStorage.getItem(sentKey(k,last))}catch(e){return false}};
+ const L={now:[],late:[],soon:[],sent:[],lost:[]};let few=0;
+ Object.keys(by).forEach(k=>{const c=by[k],ds=[...c.dates].sort();if(ds.length<2){few++;return}
+  const iv=[];for(let i=1;i<ds.length;i++)iv.push(diff(ds[i],ds[i-1]));const rec=iv.slice(-4).filter(x=>x>=3).sort((a,b)=>a-b);if(!rec.length)return;
+  const cyc=Math.max(5,Math.round(rec.length%2?rec[(rec.length-1)/2]:(rec[rec.length/2-1]+rec[rec.length/2])/2)),last=ds[ds.length-1],due=iso(new Date(toD(last).getTime()+cyc*DAY)),d=diff(due,today);
+  if(booked.has(k))return;
+  const ci=info[k]||{},nm=(ci.nickname||ci.name||c.name||"").trim(),first=nm.split(" ")[0]||"cliente";
+  const o={k,name:ci.name||c.name||"Cliente",nick:ci.nickname||"",first,phone:c.phone,cyc,last,due,d,n:ds.length};
+  if(d>7)return;if(d<-45){L.lost.push(o);return}
+  if(isSent(k,last)){L.sent.push(o);return}
+  if(d===1)L.now.push(o);else if(d<=0)L.late.push(o);else L.soon.push(o)});
+ Object.values(L).forEach(a=>a.sort((x,y)=>x.d-y.d));
+ const msg=o=>{const h=`Oi, ${o.first}! Tudo bem? 😊 Aqui é o Josué, da Barber Shop JS.`;if(o.d===1)return `${h} Já está chegando a hora de renovar o visual 💈 Quer que eu reserve um horário pra você amanhã? Me diz o melhor horário que eu encaixo!`;if(o.d<=0)return `${h} Já faz um tempinho desde o seu último corte 💈 Quer que eu reserve um horário essa semana? Me diz o melhor horário que eu encaixo!`;return `${h} Vi que já está chegando a hora de renovar o visual 💈 Quer que eu já deixe um horário reservado pra você? Me diz o melhor dia e horário!`};
+ const wa=p=>{const d=String(p||"").replace(/\D/g,"");return "https://wa.me/"+(d.length<=11?"55"+d:d)};
+ const when=o=>o.d===1?"vence amanhã":o.d===0?"vence hoje":o.d>0?`vence em ${o.d} dias`:`atrasado ${-o.d} dia${o.d===-1?"":"s"}`;
+ const row=(o,sent)=>`<div class="card rc-row"><div class="rc-top"><b>${esc(o.nick?o.nick+" · "+o.name:o.name)}</b><span class="rc-badge ${o.d<=0?"late":o.d===1?"now":""}">${when(o)}</span></div><div class="muted rc-sub">Costuma cortar a cada <b>${o.cyc} dias</b> · último ${br(o.last)} · previsto ${br(o.due)}</div><div class="actions"><a class="btn small primary rc-wa" target="_blank" rel="noopener" data-rc="${esc(o.k)}|${o.last}" href="${wa(o.phone)}?text=${encodeURIComponent(msg(o))}">WhatsApp</a>${sent?`<button type="button" class="btn small" data-rcundo="${esc(o.k)}|${o.last}">Desfazer</button>`:`<button type="button" class="btn small" data-rcdone="${esc(o.k)}|${o.last}">Já avisei</button>`}</div></div>`;
+ const sec=(t,a,s)=>a.length?`<div class="sec-t rc-h">${t} <span>${a.length}</span></div>`+a.map(o=>row(o,s)).join(""):"";
+ const empty=!(L.now.length||L.late.length||L.soon.length);
+ shell("Recorrência",`<p class="muted rc-intro">Calculo o intervalo de cada cliente pelos últimos cortes e aviso 1 dia antes. Toque em <b>WhatsApp</b> e a mensagem já abre pronta.</p>`+sec("Avisar hoje (corte previsto para amanhã)",L.now)+sec("Passou do prazo",L.late)+sec("Próximos dias",L.soon)+(empty?`<p class="muted">Ninguém para avisar agora. 🎉</p>`:"")+(L.sent.length?`<details class="fold rc-fold"><summary>Já avisados (${L.sent.length})</summary>${L.sent.map(o=>row(o,true)).join("")}</details>`:"")+(L.lost.length?`<details class="fold rc-fold"><summary>Sumidos há mais de 45 dias do prazo (${L.lost.length})</summary>${L.lost.map(o=>row(o)).join("")}</details>`:"")+(few?`<p class="muted rc-few">${few} cliente(s) com só 1 corte ainda não têm intervalo calculado.</p>`:""));
+ const mark=(v,on)=>{const [k,last]=v.split("|");try{on?localStorage.setItem(sentKey(k,last),"1"):localStorage.removeItem(sentKey(k,last))}catch(e){}};
+ app.querySelectorAll("[data-rcdone]").forEach(b=>b.onclick=()=>{mark(b.dataset.rcdone,1);loadRecurrence()});
+ app.querySelectorAll("[data-rcundo]").forEach(b=>b.onclick=()=>{mark(b.dataset.rcundo,0);loadRecurrence()});
+ app.querySelectorAll("[data-rc]").forEach(a=>a.addEventListener("click",()=>{const v=a.dataset.rc;setTimeout(()=>{mark(v,1);loadRecurrence()},900)}));
+ }catch(e){shell("Recorrência",`<p class="error">${esc(e.message)}</p>`)}}
 async function loadBirthdays(){try{clients=await api("clients?select=name,phone,birth_date&birth_date=not.is.null");let list=clients.filter(c=>c.birth_date&&Number(c.birth_date.split("-")[1])===month.getMonth()+1).sort((a,b)=>Number(a.birth_date.split("-")[2])-Number(b.birth_date.split("-")[2]));shell("Aniversários",`<div class="row between"><button class="btn" id="month-prev">‹</button><b>${MONTH[month.getMonth()]} ${month.getFullYear()}</b><button class="btn" id="month-next">›</button></div>`+(list.map(c=>{let d=c.birth_date.split("-")[2],first=c.name.split(" ")[0],text=`Feliz aniversário, ${first}! 🎂 A Barber Shop JS deseja um dia incrível pra você.`;return `<div class="card"><b>${d}/${String(month.getMonth()+1).padStart(2,"0")} · ${esc(c.name)}</b><div class="muted">${esc(c.phone)}</div><div class="actions"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/${esc(c.phone)}?text=${encodeURIComponent(text)}">Enviar parabéns</a></div></div>`}).join("")||`<p class="muted">Nenhum aniversariante neste mês.</p>`))}catch(e){shell("Aniversários",`<p class="error">${esc(e.message)}</p>`)}}
 function renderLoginOrPage(){if(!session){loginView();return}currentUserUI();setTimeout(refreshNotifBadge,600);const qs=new URLSearchParams(location.search),pendingReview=qs.get("booking");if(pendingReview){showBookingReview(pendingReview);return}const pgq=qs.get("page");if(pgq&&["agenda","clients","birthdays","settings","settings-professionals"].includes(pgq))page=pgq;navigate(page)}
 function serviceDurationMinutes(service){
@@ -1974,7 +2004,7 @@ document.addEventListener("click",e=>{
  const h=e.target.closest(".hist-item");
  if(h&&!e.target.closest("a,button"))h.classList.toggle("open");
 });
-async function navigate(p){if(p!=="notifications")setTimeout(refreshNotifBadge,400);clientFromAgenda=false;if(session&&!window.__me)await loadMe();if(window.__me&&window.__me.has_access===false){setMenuOpen(false);app.innerHTML=`<div class="card"><div class="section-title">Sem acesso</div><p class="muted">Esta conta ainda não foi liberada pelo proprietário. Peça para ele criar o seu acesso em Configurações → Profissionais.</p></div>`;return}p=guardPage(p);page=p;if(p!=="agenda")window.scrollTo(0,0);ensurePM();$("#menu").querySelectorAll("button").forEach(b=>b.classList.toggle("primary",b.dataset.page===p||(["settings-hours","settings-professionals","settings-messages","settings-payments","settings-roles","services","products","packages","combos","promotions"].includes(p)&&b.dataset.page==="settings")));notice="";if(p==="agenda")await loadAgenda();else if(p==="clients")await loadClients();else if(p==="services")await loadServices();else if(p==="products")await loadProducts();else if(p==="settings")await loadSettings();else if(p==="packages")await loadPackages();else if(p==="combos")await loadCombos();else if(p==="promotions")await loadPromotions();else if(p==="settings-hours")await loadHours();else if(p==="settings-professionals")await loadProfessionals();else if(p==="settings-messages")loadMessageSettings();else if(p==="settings-payments")await loadPayMethods();else if(p==="settings-roles")await loadRoles();else if(p==="birthdays")await loadBirthdays();else if(p==="notifications")await loadNotifications()}
+async function navigate(p){if(p!=="notifications")setTimeout(refreshNotifBadge,400);clientFromAgenda=false;if(session&&!window.__me)await loadMe();if(window.__me&&window.__me.has_access===false){setMenuOpen(false);app.innerHTML=`<div class="card"><div class="section-title">Sem acesso</div><p class="muted">Esta conta ainda não foi liberada pelo proprietário. Peça para ele criar o seu acesso em Configurações → Profissionais.</p></div>`;return}p=guardPage(p);page=p;if(p!=="agenda")window.scrollTo(0,0);ensurePM();$("#menu").querySelectorAll("button").forEach(b=>b.classList.toggle("primary",b.dataset.page===p||(["settings-hours","settings-professionals","settings-messages","settings-payments","settings-roles","services","products","packages","combos","promotions"].includes(p)&&b.dataset.page==="settings")));notice="";if(p==="agenda")await loadAgenda();else if(p==="clients")await loadClients();else if(p==="services")await loadServices();else if(p==="products")await loadProducts();else if(p==="settings")await loadSettings();else if(p==="packages")await loadPackages();else if(p==="combos")await loadCombos();else if(p==="promotions")await loadPromotions();else if(p==="settings-hours")await loadHours();else if(p==="settings-professionals")await loadProfessionals();else if(p==="settings-messages")loadMessageSettings();else if(p==="settings-payments")await loadPayMethods();else if(p==="settings-roles")await loadRoles();else if(p==="birthdays")await loadBirthdays();else if(p==="recurrence")await loadRecurrence();else if(p==="notifications")await loadNotifications()}
 // Gesto lateral: arrastar da borda esquerda para a direita volta à tela anterior,
 // mostrando a tela de baixo (instantâneo da tela anterior) enquanto arrasta.
 (function(){
@@ -1985,7 +2015,7 @@ async function navigate(p){if(p!=="notifications")setTimeout(refreshNotifBadge,4
  const el=()=>document.querySelector("#app");
  const parentPage=()=>["settings-hours","settings-professionals","settings-messages","settings-payments","settings-roles","services","products","packages","combos","promotions"].includes(page)?"settings":"agenda";
  const subCancel=()=>document.querySelector("#cancel-service,#cancel-product,#cancel-edit,#cancel-package,#cancel-combo");
- const targetKey=()=>{if($("#menu").classList.contains("open"))return null;if(window.__subBack){snaps.__sub=snaps[window.__subBack.key];if(snaps.__sub)return "__sub"}if(subCancel())return page;return ["agenda","notifications","settings","clients","birthdays"].includes(page)?null:parentPage()};
+ const targetKey=()=>{if($("#menu").classList.contains("open"))return null;if(window.__subBack){snaps.__sub=snaps[window.__subBack.key];if(snaps.__sub)return "__sub"}if(subCancel())return page;return ["agenda","notifications","settings","clients","birthdays","recurrence"].includes(page)?null:parentPage()};
  const goBack=async()=>{
   if($("#menu").classList.contains("open")){setMenuOpen(false);return}
   if(window.__subBack){await window.__subBack.go();return}
@@ -4320,5 +4350,21 @@ html #app .booking-screen .client-card-compact .client-select-btn{width:100%;box
 /* g148 slim geral */
 html #app .card:not(.agenda-appointment):not(.appointment-card){padding:11px 13px!important;margin:8px 0!important;border-radius:16px!important}
 html #app input:not([type=checkbox]):not([type=radio]):not([type=range]),html #app select{min-height:42px;padding-top:8px!important;padding-bottom:8px!important;border-radius:14px!important}
+
+/* g151 recorrência */
+.rc-intro{margin:4px 2px 10px;font-size:13.5px;line-height:1.45}
+.rc-h{margin:14px 2px 4px;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.75}
+.rc-h span{display:inline-block;min-width:18px;padding:1px 6px;margin-left:6px;border-radius:999px;background:rgba(127,127,127,.25);font-size:11px;text-align:center}
+.rc-row{padding:10px 12px!important}
+.rc-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rc-top b{font-size:15px;min-width:0;overflow-wrap:anywhere}
+.rc-badge{flex:none;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:800;background:rgba(127,127,127,.2)}
+.rc-badge.now{background:rgba(227,179,65,.28);color:#E3B341}
+.rc-badge.late{background:rgba(220,90,80,.25);color:#ef8f86}
+.rc-sub{margin:4px 0 8px;font-size:12.5px;line-height:1.4}
+.rc-row .actions{display:flex;gap:8px}
+.rc-row .actions .btn{flex:1;text-align:center;min-height:38px;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.rc-fold{margin:12px 0}
+.rc-few{font-size:12px;margin-top:14px}
 </style>
 
