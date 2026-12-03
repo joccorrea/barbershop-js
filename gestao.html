@@ -2764,6 +2764,9 @@ async function openPaymentScreen(b,opts={}){
   const dropEmpty=async()=>{if(!opts.productSale){if(isPS){try{await loadAgenda()}catch(e){}}return}try{await api(`bookings?id=eq.${encodeURIComponent(b.id)}`,{method:"DELETE"})}catch(e){try{await api(`bookings?id=eq.${encodeURIComponent(b.id)}`,{method:"PATCH",body:JSON.stringify({status:"cancelled"})});await api(`finance_movements?booking_id=eq.${encodeURIComponent(b.id)}&status=eq.pending`,{method:"PATCH",body:JSON.stringify({status:"cancelled"})}).catch(()=>null)}catch(_){}}try{await loadAgenda()}catch(e){}};
   el.querySelector("#pay-back").onclick=()=>{close();dropEmpty()};
   let total=Math.round(Number(b.total||0)*100)/100;
+  const adjD0=Number(b.discount||0),adjS0=Number(b.surcharge||0),total0=total;let adjT=adjS0>0&&!(adjD0>0)?"s":"d",adjV=adjD0>0?adjD0:adjS0;
+  const adjGross=()=>Math.round((total0+adjD0-adjS0)*100)/100;
+  const adjApply=()=>{const v=Math.max(0,Math.round((Number(adjV)||0)*100)/100),g=adjGross(),dd=adjT==="d"?Math.min(v,Math.max(0,g)):0,ss=adjT==="s"?v:0;total=Math.max(0,Math.round((total0+adjD0-dd+ss-adjS0)*100)/100);baseRemaining=total;return {dd,ss}};
   const isPS=!!(b.is_walkin&&!(b.services||[]).length);const psName=()=>b.client_name&&!['Venda de produto','Avulso'].includes(b.client_name)?b.client_name:'';
   let ex=null;try{ex=(await api(`finance_booking_closures?select=*&booking_id=eq.${encodeURIComponent(b.id)}`))[0]||null}catch(e){}
   await ensurePM();
@@ -2813,16 +2816,19 @@ async function openPaymentScreen(b,opts={}){
   };
   const refresh=()=>{const i=statusInfo();const d=el.querySelector("#pay-diff"),ok=el.querySelector("#pay-ok");if(d){d.textContent=i.msg;d.className="pay-diff "+i.cls}if(ok){ok.disabled=i.bad;ok.textContent=i.label}};
   const draw=(focusMethod)=>{
-    const rem=remaining(),pt=pTotal(),settled=rem<=0;const zf=settled&&pt<=0&&!pkgPending&&!isPS&&!already&&!editing;
+    const rem=remaining(),pt=pTotal(),settled=rem<=0;el.__st=settled;const zf=settled&&pt<=0&&!pkgPending&&!isPS&&!already&&!editing;
     const info=statusInfo();
     const __sc=el.querySelector(".pay-body");const __top=__sc?__sc.scrollTop:0;
     el.innerHTML=`<header class="pay-head"><span class="pay-pill"><button type="button" class="pay-back" id="pay-back" aria-label="Voltar">‹</button><b>Pagamento</b></span></header>
-    <div class="pay-body">${editing?`<div class="pay-edit-banner">✎ Alterando pagamento — veja como foi pago, ajuste e confirme.</div>`:""}<div class="pay-card">${isPS?`<div class="ps-row"><button type="button" class="ps-btn" id="ps-cli">${psName()?esc(psName()):"＋ Adicionar cliente"}</button><label class="ps-btn ps-time">🕒 ${hm(b.start_min)}<input type="time" id="ps-timein" value="${String(Math.floor(b.start_min/60)).padStart(2,"0")}:${String(b.start_min%60).padStart(2,"0")}"></label></div><div class="pay-sub">${esc(formatBookingDateBR(b.date))}</div>`:`<div class="pay-client">${esc(b.client_name||"Cliente")}</div><div class="pay-sub">${esc(formatBookingDateBR(b.date))} · ${hm(b.start_min)}</div>`}${(b.services&&b.services.length)?`<div class="pay-svcs">${esc(b.services.map(x=>x.name+(x.qty>1?" ×"+x.qty:"")).join(" · "))}</div>`:""}
-    <div class="pay-total pay-mini"><span>Serviços</span><b>${fm(total)}</b></div>
+    <div class="pay-body">${editing?`<div class="pay-edit-banner">✎ Alterando pagamento — veja como foi pago, ajuste e confirme.</div>`:""}<div class="pay-card">${isPS?`<div class="ps-row"><button type="button" class="ps-btn" id="ps-cli">${psName()?esc(psName()):"＋ Adicionar cliente"}</button><label class="ps-btn ps-time">🕒 ${hm(b.start_min)}<input type="time" id="ps-timein" value="${String(Math.floor(b.start_min/60)).padStart(2,"0")}:${String(b.start_min%60).padStart(2,"0")}"></label></div><div class="pay-sub">${esc(formatBookingDateBR(b.date))}</div>`:`<div class="pay-client">${esc(b.client_name||"Cliente")}</div><div class="pay-sub">${esc(formatBookingDateBR(b.date))} · ${hm(b.start_min)}</div>`}${(b.services&&b.services.length)?`<div class="pay-items">${b.services.map(x=>{const q=Number(x.qty||1),pq=Number(x.pkgQty||0),cobr=Math.max(0,q-pq);return `<div class="pay-item"><span>✂ ${esc(x.name)}${q>1?" ×"+q:""}${pq?` <small>· pacote${pq<q?" ×"+pq:""}</small>`:""}</span><b>${cobr?fm(Number(x.price||0)*cobr):"Pacote"}</b></div>`}).join("")}${ex&&Array.isArray(ex.product_items)?ex.product_items.map(p=>`<div class="pay-item"><span>▣ ${esc(p.name)} ×${p.quantity}</span><b>${fm(p.quantity*p.unit_price)}</b></div>`).join(""):""}</div>`:""}
+    <div class="pay-total pay-mini"><span>Serviços</span><b>${fm(ex?total:adjGross()+Number(b.combo_discount||0))}</b></div>
+    ${(!ex&&Number(b.combo_discount||0)>0)?`<div class="pay-total pay-mini"><span>Combo</span><b style="color:#8ae5b0">− ${fm(Number(b.combo_discount))}</b></div>`:""}
+    ${(!ex&&!isPS)?`<div class="pay-total pay-mini" id="pay-adjline" style="${adjV>0?"":"display:none"}"><span>${adjT==="d"?"Desconto":"Acréscimo"}</span><b style="color:${adjT==="d"?"#8ae5b0":"#f4be7b"}">${adjT==="d"?"− ":"+ "}${fm(adjV)}</b></div>`:""}
     ${pkgSvcs.length?`<div class="pay-total pay-mini"><span>Pacote</span><b>${esc(pkgSvcs.map(x=>x.name+(Number(x.pkgQty)>1?" ×"+x.pkgQty:"")).join(", "))}${pkgRed.length?" ✓":""}</b></div>`:""}
     ${(ex&&Number(ex.product_total)>0)||pt>0?`<div class="pay-total pay-mini"><span>Produtos</span><b>${fm(Number(ex?.product_total||0)+pt)}</b></div>`:""}
     ${already>0?`<div class="pay-total pay-mini"><span>Já recebido</span><b style="color:#8ae5b0">${fm(already)}</b></div>`:""}
-    <div class="pay-total"><span>${settled?"Situação":already>0?"Falta receber":"Total a receber"}</span><b>${settled?"Pago ✓":fm(rem)}</b></div></div>
+    <div class="pay-total"><span>${settled?"Situação":already>0?"Falta receber":"Total a receber"}</span><b id="pay-due-b">${settled?"Pago ✓":fm(rem)}</b></div></div>
+    ${(!ex&&!isPS&&(b.services||[]).length)?`<div class="pay-adj"><div class="pay-adj-seg"><button type="button" data-adjt="d" class="${adjT==="d"?"on":""}">Desconto</button><button type="button" data-adjt="s" class="${adjT==="s"?"on":""}">Acréscimo</button></div><div class="pay-money"><i>R$</i><input id="pay-adj" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${adjV>0?String(adjV).replace(".",","):""}"></div></div>`:""}
     ${already>0?`<div class="pay-actions"><button type="button" class="pay-sm" id="pay-alter">✎ Alterar valor pago</button><button type="button" class="pay-sm danger" id="pay-cancel">Cancelar pagamento</button></div>`:(pkgRed.length&&ex?`<div class="pay-actions"><button type="button" class="pay-sm danger" id="pay-cancel">Cancelar baixa do pacote</button></div>`:"")}
     ${others.length?`<div class="pay-incl"><div class="pay-incl-h">Incluir agendamentos anteriores <small>este cliente tem ${fm(others.reduce((a,o)=>a+o.v,0))} pendente</small></div>${others.map(o=>`<label class="pay-inclrow"><input type="checkbox" data-incl="${o.b.id}" ${incl.has(String(o.b.id))?"checked":""}><span><b>${esc(o.b.date.split("-").reverse().join("/"))} · ${esc((o.b.services||[]).map(x=>x.name).join(", ")||"Agendamento")}</b><small>${o.v<Number(o.b.total||0)-0.001?"pagamento parcial":"atendido, não pago"}</small></span><b>${fm(o.v)}</b></label>`).join("")}</div>`:""}
     <h3 class="pay-h">Produtos</h3>
@@ -2863,6 +2869,8 @@ async function openPaymentScreen(b,opts={}){
     qa("[data-pp]").forEach(x=>x.onclick=()=>{const c=catalog.find(z=>String(z.id)===x.dataset.pp);const f=prods.find(p=>p.product_id===c.id);if(f){if(f.quantity+1>Number(c.stock_quantity)){alert("Estoque insuficiente.");return}f.quantity++}else prods.push({product_id:c.id,name:c.name,quantity:1,unit_price:(c.orig_price!=null&&!promoOn)?Number(c.orig_price):Number(c.sale_price),unit_cost:Number(c.cost_price||0),promo:(c.promo&&promoOn)?c.promo:"",orig:c.orig_price,pp:c.orig_price!=null?Number(c.sale_price):undefined,pn:c.promo});pickerOpen=false;resync();draw()});
     q("#pay-alter")?.addEventListener("click",enterEdit);
     q("#pay-cancel")?.addEventListener("click",()=>showAppConfirm("Tem certeza que deseja cancelar o pagamento já registrado?",async()=>{try{await undoPayment(b.id);if(!needsDoneToggle)await api(`bookings?id=eq.${encodeURIComponent(b.id)}`,{method:"PATCH",body:JSON.stringify({status:"completed"})});close();await loadAgenda()}catch(err){alert("Não foi possível cancelar o pagamento: "+err.message)}}));
+    qa("[data-adjt]").forEach(x=>x.onclick=()=>{adjT=x.dataset.adjt;adjApply();resync();draw()});
+    {const ai=q("#pay-adj");if(ai){ai.oninput=()=>{const c=ai.value.replace(/[^0-9.,]/g,"");if(c!==ai.value)ai.value=c;adjV=Number(String(c).replace(",","."))||0;adjApply();if((remaining()<=0)!==el.__st){draw();const n=el.querySelector("#pay-adj");if(n){n.focus();const L=n.value.length;try{n.setSelectionRange(L,L)}catch(e){}}return}const r=remaining();const bl=q("#pay-due-b");if(bl&&r>0)bl.textContent=fm(r);const ln=q("#pay-adjline");if(ln){ln.style.display=adjV>0?"":"none"}resync();if(parts.length===1){const pi=q('[data-pa="0"]');if(pi)pi.value=String(parts[0].amount).replace(".",",")}refresh()}}}
     q("#pay-ok")?.addEventListener("click",save);
   };
   const sellPkgHere=async()=>{
@@ -2905,6 +2913,7 @@ async function openPaymentScreen(b,opts={}){
     try{
       for(const p of prods){const c=catalog.find(z=>z.id===p.product_id);if(!c||p.quantity>Number(c.stock_quantity))throw Error("Estoque insuficiente para "+p.name+".")}
       if(parts.some(p=>p.method==="credit")&&!b.client_phone)throw Error("O agendamento precisa ter telefone para usar crédito.");
+      if(!ex&&!isPS){const aj=adjApply();if(aj.dd!==adjD0||aj.ss!==adjS0){await api(`bookings?id=eq.${encodeURIComponent(b.id)}`,{method:"PATCH",body:JSON.stringify({discount:aj.dd,surcharge:aj.ss,total})});b.discount=aj.dd;b.surcharge=aj.ss;b.total=total}}
       if(editing){await undoPayment(b.id,{editing:true,phone:b.client_phone,name:b.client_name});catalog=await api("finance_products?select=*&active=eq.true&order=name");await applyPromosToProducts(catalog);credits=b.client_phone?await api(`client_credits?select=*&client_phone=eq.${encodeURIComponent(b.client_phone)}&status=eq.available&remaining_amount=gt.0&order=created_at`):[]}
       const ds=payDate||todayLocal();
       const p0=paid(),pt=pTotal(),curDue=curRemaining();
@@ -3352,7 +3361,7 @@ if(session){const pendingReview=new URLSearchParams(location.search).get("bookin
 <script>
 (function(){
  var RB=/^(voltar|cancelar|fechar|voltar à agenda)$/i,RS=/^(salvar\b.*|gravar|confirmar venda.*)$/i,RD=/^excluir$/i,RP=/^[＋+]$/;
- function cls(b){if(b.dataset.bb||b.classList.contains("mini")||b.closest(".wk-qty")||b.closest(".pay-foot,.pay-head,.pay-picker"))return null;var t=(b.textContent||"").trim();if(!t||t.length>40)return null;if(RP.test(t)&&(b.getAttribute("aria-label")||b.title))return"plus";return RS.test(t)?"save":RB.test(t)?"back":RD.test(t)?"del":null}
+ function cls(b){if(b.dataset.bb||b.classList.contains("mini")||b.closest(".wk-qty")||b.closest(".pay-foot,.pay-head,.pay-picker,.pay-adj"))return null;var t=(b.textContent||"").trim();if(!t||t.length>40)return null;if(RP.test(t)&&(b.getAttribute("aria-label")||b.title))return"plus";return RS.test(t)?"save":RB.test(t)?"back":RD.test(t)?"del":null}
  function run(){
   var hit=[];
   [].slice.call(document.querySelectorAll("button:not([data-bb])")).forEach(function(b){var k=cls(b);if(k){b.dataset.bb=k;b.classList.add("bb-btn","bb-"+k);if(k!=="plus"){var t=(b.textContent||"").trim();b.setAttribute("aria-label",t);b.title=t;hit.push(b)}}});
@@ -4366,5 +4375,17 @@ html #app input:not([type=checkbox]):not([type=radio]):not([type=range]),html #a
 .rc-row .actions .btn{flex:1;text-align:center;min-height:38px;display:flex;align-items:center;justify-content:center;text-decoration:none}
 .rc-fold{margin:12px 0}
 .rc-few{font-size:12px;margin-top:14px}
+
+/* g153 desconto/acréscimo */
+.pay-adj{display:flex;align-items:center;gap:8px;margin:8px 0 2px}
+.pay-adj-seg{display:flex;flex:none;padding:3px;border-radius:999px;background:rgba(127,127,127,.18);border:1px solid rgba(127,127,127,.3)}
+.pay-adj-seg button{height:32px;padding:0 12px;border-radius:999px;border:0;background:transparent!important;color:inherit!important;font-size:13px;font-weight:700;box-shadow:none!important}
+.pay-adj-seg button.on{background:linear-gradient(180deg,#fff,#d4d4d8)!important;color:#111!important;box-shadow:0 3px 8px rgba(0,0,0,.3)!important}
+.pay-adj .pay-money{flex:1;min-width:0}
+
+.pay-items{margin:8px 0 4px;border-top:1px solid rgba(127,127,127,.25)}
+.pay-item{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:14px;border-bottom:1px solid rgba(127,127,127,.15)}
+.pay-item small{opacity:.65}
+.pay-item b{white-space:nowrap}
 </style>
 
