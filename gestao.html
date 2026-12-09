@@ -3352,16 +3352,19 @@ if(session){const pendingReview=new URLSearchParams(location.search).get("bookin
  }
  function update(){
   const info=findGrid();if(!info)return;const {el,times}=info,now=new Date(),m=now.getHours()*60+now.getMinutes();
-  const a=[...new Set(times)].map(node=>{const q=(node.textContent||'').trim().match(/^(\d{1,2}):(\d{2})$/);return q?{node,minutes:+q[1]*60 + +q[2],rect:(node.closest('.agenda-time-cell')||node).getBoundingClientRect()}:null}).filter(Boolean).sort((x,y)=>x.minutes-y.minutes);
+  const a=[...new Set(times)].map(node=>{const q=(node.textContent||'').trim().match(/^(\d{1,2}):(\d{2})$/);return q?{node,minutes:+q[1]*60 + +q[2],rect:(node.closest('.agenda-time-cell')||node).getBoundingClientRect(),cell:(node.closest('.agenda-time-cell')||node)}:null}).filter(Boolean).sort((x,y)=>x.minutes-y.minutes);
   if(a.length<1)return;let lo=null,hi=null;const stp=(typeof slotStep==='number'&&slotStep>0)?slotStep:30;for(let i=0;i<a.length;i++){const nx=a[i+1],end=nx?Math.min(nx.minutes,a[i].minutes+stp):a[i].minutes+stp;if(m>=a[i].minutes&&m<end){lo=a[i];hi={minutes:end};break;}}
   let line=document.getElementById(ID);if(!lo||!hi){if(line)line.style.display='none';return;}
-  const r=el.getBoundingClientRect(),f=(m-lo.minutes)/((hi.minutes-lo.minutes)||30),y=lo.rect.top+lo.rect.height*Math.min(1,Math.max(0,f));
+  const r=el.getBoundingClientRect(),f=(m-lo.minutes)/((hi.minutes-lo.minutes)||30),ff=Math.min(1,Math.max(0,f));
   if(!line){line=document.createElement('div');line.id=ID;el.appendChild(line);}
   if(getComputedStyle(el).position==='static')el.style.position='relative';
-  line.style.top=(y-r.top+el.scrollTop)+'px';line.style.display='block';
+  const offIn=(n,e)=>{let y=0,c=n;while(c&&c!==e){y+=c.offsetTop;c=c.offsetParent}return c===e?y:null};
+  const oy=offIn(lo.cell,el);
+  line.style.top=(oy!=null?oy+lo.cell.offsetHeight*ff:(lo.rect.top+lo.rect.height*ff-r.top+el.scrollTop))+'px';line.style.display='block';
  }
  function start(){if(timer)clearInterval(timer);update();timer=setInterval(update,10000);}
- document.addEventListener('DOMContentLoaded',start);window.addEventListener('load',start);window.addEventListener('resize',update);window.addEventListener('scroll',update,true);document.addEventListener('click',()=>setTimeout(update,250));start();
+ document.addEventListener('DOMContentLoaded',start);window.addEventListener('load',start);window.addEventListener('resize',update);window.addEventListener('scroll',update,true);document.addEventListener('click',()=>setTimeout(update,250));start();document.addEventListener('visibilitychange',()=>{if(!document.hidden){update();setTimeout(update,400)}});window.addEventListener('pageshow',()=>{update();setTimeout(update,400)});window.addEventListener('focus',()=>setTimeout(update,200));
+ try{let tt=null;const mo=new MutationObserver(()=>{clearTimeout(tt);tt=setTimeout(update,120)});mo.observe(document.body,{childList:true,subtree:true})}catch(e){}
 })();
 </script>
 <script>["gesturestart","gesturechange","gestureend"].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()},{passive:false})});document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});</script>
