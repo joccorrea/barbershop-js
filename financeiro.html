@@ -508,7 +508,7 @@ input:not([type=checkbox]):not([type=radio]),select{min-height:42px;padding-top:
 <div id="financeDashboard">
 <div class="today-box" id="todayBox"><div class="td-head"><span>Hoje</span><b id="tdTotal">R$ 0,00</b></div><div class="td-grid"><div data-cxm="cash" data-cxs="today"><span>Dinheiro</span><b id="tdCash">R$ 0,00</b></div><div data-cxm="card" data-cxs="today"><span>Cartão</span><b id="tdCard">R$ 0,00</b></div><div data-cxm="pix" data-cxs="today"><span>Pix</span><b id="tdPix">R$ 0,00</b></div></div><div class="td-grid two"><button type="button" class="tdb" data-td="srv"><span>Serviços</span><b id="tdSrv">R$ 0,00</b></button><button type="button" class="tdb" data-td="prod"><span>Produtos</span><b id="tdProd">R$ 0,00</b></button><button type="button" class="tdb" data-td="cred"><span>Crédito e pacotes</span><b id="tdCred">R$ 0,00</b></button></div></div>
 <h1>Financeiro</h1><p class="muted">Feche atendimentos com pagamentos divididos, controle recebíveis, estoque e resultado mensal.</p>
-<div class="toolbar"><div class="field"><label for="month">Mês de referência</label><input type="month" id="month"></div><button id="refresh">Atualizar</button><button class="secondary" id="exportCsv">Exportar lançamentos CSV</button></div>
+<div class="toolbar"><div class="field"><label for="month">Mês de referência</label><input type="month" id="month"></div><button id="refresh">Atualizar</button><button class="secondary" id="exportCsv">Exportar planilha (CSV)</button><button class="secondary" id="exportPdf">Relatório do mês (PDF)</button></div>
 <details class="fold" id="detMes"><summary>Ver detalhes do mês</summary>
 <div class="cards big3">
 <div class="card"><div class="label">Entrou</div><div class="value green" id="income">R$ 0,00</div></div>
@@ -1300,6 +1300,35 @@ function fxBanner(){
 
 function glassAsk(title,text,yes,no){return new Promise(res=>{const o=document.createElement('div');o.className='gl-ask';o.innerHTML=`<div><h4>${esc(title)}</h4><p>${esc(text)}</p><div class="gl-b"><button type="button" data-n>${esc(no)}</button><button type="button" class="y" data-y>${esc(yes)}</button></div></div>`;const done=v=>{o.remove();res(v)};o.querySelector('[data-y]').onclick=()=>done(true);o.querySelector('[data-n]').onclick=()=>done(false);document.body.appendChild(o)})}
 {const _l=load,autoDone={};load=async function(){await _l.apply(this,arguments);try{const ym=$('month').value,cur=fmtDate(new Date()).slice(0,7);if(ym!==cur||autoDone[ym]||!canEdit||!recurring||!recurring.some(r=>r.active))return;const miss=recurring.some(r=>r.active&&!movements.some(m=>m.status!=='cancelled'&&m.description===`${r.description} (${MONTHS[Number(ym.slice(5,7))-1]}/${ym.slice(0,4)})`));autoDone[ym]=1;if(miss)await $('launchFixed').onclick()}catch(e){}}}
+
+{
+const br=n=>Number(n||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),rs=n=>'R$ '+br(n),dbr=s=>{const m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]+'/'+m[1]:''},MN=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const stPt={paid:'Pago',pending:'Pendente',cancelled:'Cancelado'};
+const monthName=()=>{const v=$('month').value||'';return MN[Number(v.slice(5,7))-1]+' de '+v.slice(0,4)};
+const rep=()=>{const ok=movements.filter(x=>x.status==='paid'&&x.kind!=='pro_labore'),inc=ok.filter(x=>x.kind==='income'),out=ok.filter(x=>x.kind!=='income'),by=k=>sum(inc.filter(x=>payKind(x.payment_method)===k),x=>x.amount),cash=by('cash'),card=by('card'),pix=by('pix'),outros=sum(inc,x=>x.amount)-cash-card-pix,ti=sum(inc,x=>x.amount),to=sum(out,x=>x.amount),cats={};out.forEach(x=>{const c=x.category||'Geral';cats[c]=(cats[c]||0)+Number(x.amount||0)});return{cash,card,pix,outros,ti,to,res:ti-to,cats:Object.entries(cats).sort((a,b)=>b[1]-a[1])}};
+const dl=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)};
+$('exportCsv').onclick=()=>{const r=rep(),rows=[['Data','Tipo','Descrição','Categoria','Forma de pagamento','Situação','Valor (R$)','Vencimento']];movements.filter(x=>x.status!=='cancelled'&&x.kind!=='pro_labore').slice().sort((a,b)=>String(a.movement_date).localeCompare(String(b.movement_date))).forEach(x=>rows.push([dbr(x.movement_date),kindName(x.kind),x.description,x.category,mLabel(x),stPt[x.status]||x.status,br(x.amount),dbr(x.due_date)]));rows.push([],['','','Entradas em dinheiro (pagas)','','','',br(r.cash)],['','','Entradas em cartão (pagas)','','','',br(r.card)],['','','Entradas em Pix (pagas)','','','',br(r.pix)]);if(Math.abs(r.outros)>.004)rows.push(['','','Outras entradas (pagas)','','','',br(r.outros)]);rows.push(['','','TOTAL DE ENTRADAS','','','',br(r.ti)],['','','TOTAL DE SAÍDAS','','','',br(r.to)],['','','RESULTADO DO MÊS','','','',br(r.res)]);const csv=rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');dl(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'}),'barber-shop-js-lancamentos-'+$('month').value+'.csv')};
+const HW={' ':278,'.':278,',':278,':':278,'-':333,'/':278,'(':333,')':333,'$':556,'R':722,'%':889};
+const tw=(s,sz,b)=>{let w=0;for(const c of String(s)){w+=(HW[c]??(/[0-9]/.test(c)?556:/[A-Z]/.test(c)?667:/[mwMW]/.test(c)?800:/[ilIjtf]/.test(c)?278:556))*(b?1.05:1)}return w*sz/1000};
+const pdfEsc=s=>String(s).replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)').replace(/[^\x20-\xFF]/g,'-');
+function buildPdf(items){const W=595,H=842,M=48;let y=H-60,ops=[],pages=[];const flush=()=>{pages.push(ops.join('\n'));ops=[];y=H-60};
+ const text=(s,x,sz,b,gray)=>ops.push(`BT /${b?'F2':'F1'} ${sz} Tf ${gray!=null?gray+' g':'0 g'} ${x.toFixed(1)} ${y.toFixed(1)} Td (${pdfEsc(s)}) Tj ET`);
+ const rule=(g)=>ops.push(`${g} g ${M} ${y.toFixed(1)} ${W-2*M} 0.6 re f`);
+ for(const it of items){if(y<90)flush();
+  if(it.t==='title'){text(it.a,M,20,1);y-=24;text(it.b,M,11,0,.35);y-=16;rule(.75);y-=22}
+  else if(it.t==='h'){y-=8;text(it.a,M,12.5,1);y-=7;rule(.6);y-=17}
+  else if(it.t==='row'){text(it.a,M+6,11,it.bold);const v=it.b;text(v,W-M-tw(v,11,it.bold),11,it.bold);y-=18}
+  else if(it.t==='total'){rule(.8);y-=16;text(it.a,M+6,12,1);text(it.b,W-M-tw(it.b,12,1),12,1);y-=24}
+  else if(it.t==='note'){text(it.a,M,9,0,.45);y-=13}
+  else if(it.t==='gap')y-=it.n}
+ flush();let objs=[];const add=s=>{objs.push(s);return objs.length};
+ add('<< /Type /Catalog /Pages 2 0 R >>');add('PAGES');const f1=add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'),f2=add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+ const kids=[];pages.forEach(p=>{const c=add(`<< /Length ${p.length} >>\nstream\n${p}\nendstream`),pg=add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${c} 0 R >>`);kids.push(pg+' 0 R')});
+ objs[1]=`<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${pages.length} >>`;
+ let out='%PDF-1.4\n',offs=[];objs.forEach((o,i)=>{offs.push(out.length);out+=`${i+1} 0 obj\n${o}\nendobj\n`});const xr=out.length;out+=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`+offs.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objs.length+1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+ const u=new Uint8Array(out.length);for(let i=0;i<out.length;i++)u[i]=out.charCodeAt(i)&255;return new Blob([u],{type:'application/pdf'})}
+$('exportPdf').onclick=()=>{try{const r=rep(),it=[{t:'title',a:'Barber Shop JS - Relatório do mês',b:monthName()+' · gerado em '+dbr(fmtDate(new Date()))},{t:'h',a:'Entradas (valores recebidos)'},{t:'row',a:'Dinheiro',b:rs(r.cash)},{t:'row',a:'Cartão',b:rs(r.card)},{t:'row',a:'Pix',b:rs(r.pix)}];if(Math.abs(r.outros)>.004)it.push({t:'row',a:'Outras formas',b:rs(r.outros)});it.push({t:'total',a:'Total de entradas',b:rs(r.ti)},{t:'h',a:'Saídas (despesas pagas)'});r.cats.forEach(([c,v])=>it.push({t:'row',a:c,b:rs(v)}));if(!r.cats.length)it.push({t:'row',a:'Nenhuma saída no mês',b:rs(0)});it.push({t:'total',a:'Total de saídas',b:rs(r.to)},{t:'gap',n:6},{t:'total',a:'Resultado do mês (entradas - saídas)',b:rs(r.res)},{t:'gap',n:10},{t:'note',a:'Considera apenas lançamentos pagos no mês. Contas a pagar e a receber pendentes e lançamentos cancelados não entram.'});dl(buildPdf(it),'barber-shop-js-relatorio-'+$('month').value+'.pdf')}catch(e){toast('Erro ao gerar o PDF: '+e.message)}};
+}
 })();
 </script><script>["gesturestart","gesturechange","gestureend"].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()},{passive:false})});document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});</script>
 <script>
