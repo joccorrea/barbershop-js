@@ -2621,7 +2621,7 @@ async function openWalkin(existing=null,start=null,barberPre=null){
  <div class="adj-grid"><div class="field"><label for="wk-disc">Desconto (R$)</label><input id="wk-disc" type="text" inputmode="decimal" placeholder="0,00" value="${esc(S.disc)}"></div><div class="field"><label for="wk-sur">Acréscimo (R$)</label><input id="wk-sur" type="text" inputmode="decimal" placeholder="0,00" value="${esc(S.sur)}"></div></div>
  <div class="row between adj-total"><b>Valor total</b><b id="wk-total">${fm(t.total)}</b></div>`};
  const draw=()=>{
-  const y=window.scrollY;autoEnd();
+  const y=window.scrollY;autoEnd();app.style.minHeight=Math.max(app.offsetHeight,document.documentElement.scrollHeight)+"px";
   app.innerHTML=`<section class="booking-screen wk2"><h2 class="section-title">${existing?"Editar avulso":"Agendamento avulso"}</h2>
   ${bs.length>1&&!window.__myBarberId?`<div class="fcap">Profissional</div><div class="ag-seg wk-seg">${bs.map(b=>`<button type="button" data-wk-barber="${b.id}" class="${Number(b.id)===Number(S.barber)?"on":""}">${esc(b.name)}</button>`).join("")}</div>`:""}
   <div class="fcap">Cliente (opcional)</div>
@@ -2638,6 +2638,7 @@ async function openWalkin(existing=null,start=null,barberPre=null){
   <div id="wk-err" class="notice error hidden"></div>
   </section><div class="booking-savebar"><button class="btn primary" id="wk-save" aria-label="Gravar" title="Gravar"><svg class="floppy-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3h1zm2 2v5h10V5H6zm0 9v5h12v-5H6zm8-8h2v3h-2V6z"/></svg></button></div>`;
   window.scrollTo(0,y);bind();try{prettyDateTime()}catch(e){}
+  requestAnimationFrame(()=>{window.scrollTo(0,y);requestAnimationFrame(()=>{app.style.minHeight="";window.scrollTo(0,y)})});
  };
  const refreshTotals=()=>{const box=document.getElementById("wk-adj");if(!box)return;const ae=document.activeElement&&document.activeElement.id;box.innerHTML=adjHtml();bindAdj();if(ae){const e=document.getElementById(ae);if(e&&e.focus){e.focus();try{const l=e.value.length;e.setSelectionRange(l,l)}catch(_){}}}};
  const bindAdj=()=>{
@@ -3351,7 +3352,7 @@ if(session){const pendingReview=new URLSearchParams(location.search).get("bookin
   return null;
  }
  function update(){
-  const info=findGrid();if(!info)return;const {el,times}=info,now=new Date(),m=now.getHours()*60+now.getMinutes();
+  const info=findGrid();if(!info)return;const {el,times}=info,now=new Date(),m=now.getHours()*60+now.getMinutes();document.querySelectorAll('#'+ID).forEach(x=>{if(x.parentNode!==el)x.remove()});
   const a=[...new Set(times)].map(node=>{const q=(node.textContent||'').trim().match(/^(\d{1,2}):(\d{2})$/);return q?{node,minutes:+q[1]*60 + +q[2],rect:(node.closest('.agenda-time-cell')||node).getBoundingClientRect(),cell:(node.closest('.agenda-time-cell')||node)}:null}).filter(Boolean).sort((x,y)=>x.minutes-y.minutes);
   if(a.length<1)return;let lo=null,hi=null;const stp=(typeof slotStep==='number'&&slotStep>0)?slotStep:30;for(let i=0;i<a.length;i++){const nx=a[i+1],end=nx?Math.min(nx.minutes,a[i].minutes+stp):a[i].minutes+stp;if(m>=a[i].minutes&&m<end){lo=a[i];hi={minutes:end};break;}}
   let line=[...el.children].find(c=>c.id===ID);if(!lo||!hi){if(line)line.style.display='none';return;}
