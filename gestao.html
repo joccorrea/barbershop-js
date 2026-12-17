@@ -3340,6 +3340,7 @@ if(session){const pendingReview=new URLSearchParams(location.search).get("bookin
 /* v35: linha vermelha começa no topo do horário, sem ficar no meio da marcação */
 #current-time-indicator{position:absolute!important;left:0!important;right:0!important;height:2px!important;background:#6b7280!important;z-index:80!important;pointer-events:none!important;display:none}
 #current-time-indicator:before{content:"";position:absolute;left:-4px;top:-4px;width:10px;height:10px;border-radius:50%;background:#6b7280}
+#swipe-under .ctl-line,#swipe-under #current-time-indicator,.app-clone .ctl-line,.app-clone #current-time-indicator,.swipe-back-underlay .ctl-line{display:none!important}
 </style>
 <script>
 (function(){
@@ -3347,17 +3348,15 @@ if(session){const pendingReview=new URLSearchParams(location.search).get("bookin
  function findGrid(){
   const sels=['.agenda-grid','#agenda-grid','#schedule-grid','#calendar-grid','.schedule-grid','.calendar-grid','.timeline-grid','.time-grid','.agenda-timeline'];
   const CLN='.app-clone,.swipe-back-underlay';for(const s of sels){const e=[...document.querySelectorAll(s)].find(x=>!x.closest(CLN)&&x.getClientRects().length);if(!e)continue;const t=[...e.querySelectorAll('*')].filter(n=>!n.children.length&&/^([01]?\d|2[0-3]):[0-5]\d$/.test((n.textContent||'').trim()));if(t.length>=2)return {el:e,times:t};}
-  const labels=[...document.querySelectorAll('body *')].filter(n=>!n.closest(CLN)&&!n.children.length&&/^([01]?\d|2[0-3]):[0-5]\d$/.test((n.textContent||'').trim()));
-  for(const n of labels){let e=n.parentElement;for(let i=0;e&&i<7;i++,e=e.parentElement){const t=[...e.querySelectorAll('*')].filter(x=>!x.children.length&&/^([01]?\d|2[0-3]):[0-5]\d$/.test((x.textContent||'').trim()));if(t.length>=3)return {el:e,times:t};}}
   return null;
  }
  function update(){
-  const info=findGrid();if(!info)return;const {el,times}=info,now=new Date(),m=now.getHours()*60+now.getMinutes();document.querySelectorAll('#'+ID).forEach(x=>{if(x.parentNode!==el)x.remove()});
+  const info=findGrid();document.querySelectorAll('#'+ID+',.ctl-line').forEach(x=>{if(!info||x.parentNode!==info.el)x.remove()});if(!info)return;const {el,times}=info;[...el.children].filter(c=>c.id===ID||c.classList.contains('ctl-line')).slice(1).forEach(x=>x.remove());const now=new Date(),m=now.getHours()*60+now.getMinutes();document.querySelectorAll('#'+ID).forEach(x=>{if(x.parentNode!==el)x.remove()});
   const a=[...new Set(times)].map(node=>{const q=(node.textContent||'').trim().match(/^(\d{1,2}):(\d{2})$/);return q?{node,minutes:+q[1]*60 + +q[2],rect:(node.closest('.agenda-time-cell')||node).getBoundingClientRect(),cell:(node.closest('.agenda-time-cell')||node)}:null}).filter(Boolean).sort((x,y)=>x.minutes-y.minutes);
   if(a.length<1)return;let lo=null,hi=null;const stp=(typeof slotStep==='number'&&slotStep>0)?slotStep:30;for(let i=0;i<a.length;i++){const nx=a[i+1],end=nx?Math.min(nx.minutes,a[i].minutes+stp):a[i].minutes+stp;if(m>=a[i].minutes&&m<end){lo=a[i];hi={minutes:end};break;}}
   let line=[...el.children].find(c=>c.id===ID);if(!lo||!hi){if(line)line.style.display='none';return;}
   const r=el.getBoundingClientRect(),f=(m-lo.minutes)/((hi.minutes-lo.minutes)||30),ff=Math.min(1,Math.max(0,f));
-  if(!line){line=document.createElement('div');line.id=ID;el.appendChild(line);}
+  if(!line){line=document.createElement('div');line.id=ID;line.className='ctl-line';el.appendChild(line);}
   if(getComputedStyle(el).position==='static')el.style.position='relative';
   const offIn=(n,e)=>{let y=0,c=n;while(c&&c!==e){y+=c.offsetTop;c=c.offsetParent}return c===e?y:null};
   const oy=offIn(lo.cell,el);
