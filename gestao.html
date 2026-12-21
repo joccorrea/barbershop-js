@@ -1906,8 +1906,11 @@ async function showBookingDetail(id){
   const editBtn=`<button class="sheet-action" id="detail-edit"><span class="sheet-icon">✎</span><span>Editar agendamento</span></button>`;
   const waBtn=`<a class="sheet-action" target="_blank" rel="noopener" href="https://wa.me/${phone}?text=${encodeURIComponent(applyBookingMessage(getBookingMessages().confirmed,b))}"><span class="sheet-icon whatsapp-icon" aria-hidden="true">●</span><span>Enviar confirmação</span></a>`;
   const cancelBtn=`<div class="sheet-divider"></div><button class="sheet-action cancel" id="detail-cancel"><span class="sheet-icon">✕</span><span>Cancelar agendamento</span></button>`;
+  let feeMv=null,feePd=null;const isNS=["no_show","nao_compareceu","faltou"].includes(st);
+  if(isNS){try{const r=await api(`finance_movements?select=*&booking_id=eq.${encodeURIComponent(b.id)}&category=eq.Taxa de falta&status=in.(pending,paid)&order=id`);feeMv=r.find(x=>x.status==="pending")||null;feePd=r.find(x=>x.status==="paid")||null}catch(e){}}
   let regularActions;
-  if(st==="confirmed")regularActions=editBtn+transferBtn+waBtn+`<button class="sheet-action" id="detail-attended"><span class="sheet-icon">✂</span><span>Atendido</span></button><button class="sheet-action pay" id="detail-pay-c"><span class="sheet-icon">$</span><span>${payLabel}</span></button><button class="sheet-action" id="detail-noshow"><span class="sheet-icon">⊘</span><span>Não compareceu / faltou</span></button>`+cancelBtn;
+  if(isNS)regularActions=editBtn+(feeMv?`<button class="sheet-action pay" id="detail-feepay"><span class="sheet-icon">$</span><span>Receber taxa de falta · ${fm(feeMv.amount)}</span></button>`:feePd?`<div class="muted" style="padding:8px 4px">Taxa de falta recebida: ${fm(feePd.amount)} ✓</div>`:`<button class="sheet-action" id="detail-feecharge"><span class="sheet-icon">$</span><span>Cobrar taxa de falta</span></button>`)+cancelBtn;
+  else if(st==="confirmed")regularActions=editBtn+transferBtn+waBtn+`<button class="sheet-action" id="detail-attended"><span class="sheet-icon">✂</span><span>Atendido</span></button><button class="sheet-action pay" id="detail-pay-c"><span class="sheet-icon">$</span><span>${payLabel}</span></button><button class="sheet-action" id="detail-noshow"><span class="sheet-icon">⊘</span><span>Não compareceu / faltou</span></button>`+cancelBtn;
   else if(st==="completed")regularActions=editBtn+`<button class="sheet-action pay" id="detail-pay"><span class="sheet-icon">$</span><span>${payLabel}</span></button>`+cancelBtn;
   else if(st==="finalized")regularActions=editBtn+`<button class="sheet-action pay" id="detail-pay-f"><span class="sheet-icon">$</span><span>Ver / alterar pagamento</span></button>`;
   else regularActions=editBtn+cancelBtn;
@@ -1947,6 +1950,8 @@ async function showBookingDetail(id){
    const quick=async(status,q)=>{if(q&&!confirm(q))return;try{await api(`bookings?id=eq.${encodeURIComponent(b.id)}`,{method:"PATCH",body:JSON.stringify({status})});close();await loadAgenda()}catch(err){alert("Não foi possível atualizar: "+err.message)}};
    $("#detail-attended")&&($("#detail-attended").onclick=()=>quick(paidFull?"finalized":"completed"));
    $("#detail-noshow")&&($("#detail-noshow").onclick=()=>{if(paidAmt0>0){close();noShowPaidDialog(b,cl,loadAgenda)}else{close();noShowChargeDialog(b,loadAgenda)}});
+   $("#detail-feepay")&&($("#detail-feepay").onclick=()=>{close();noShowFeeReceiveDialog(b,feeMv,loadAgenda)});
+   $("#detail-feecharge")&&($("#detail-feecharge").onclick=()=>{close();noShowChargeDialog(b,loadAgenda)});
    $("#detail-pay")&&($("#detail-pay").onclick=()=>{close();openPaymentScreen(b)});
    $("#detail-pay-c")&&($("#detail-pay-c").onclick=()=>{close();openPaymentScreen(b)});
    $("#detail-pay-f")&&($("#detail-pay-f").onclick=()=>{close();openPaymentScreen(b)});
@@ -3068,11 +3073,32 @@ async function noShowChargeDialog(b,done){
     const bt=e.target.closest("[data-ns]");if(!bt||bt.disabled)return;const k=bt.dataset.ns;
     if(k==="x"){m.remove();return}
     try{
+      if(m.__busy)return;m.__busy=true;m.querySelectorAll("button").forEach(x=>x.disabled=true);
       const amt=k==="fixed"?fee:k==="booking"?tot:0;
       await api(`bookings?id=eq.${encodeURIComponent(b.id)}`,{method:"PATCH",body:JSON.stringify({status:"no_show"})});
+      let oldFee=[];try{oldFee=await api(`finance_movements?select=id,status&booking_id=eq.${encodeURIComponent(b.id)}&category=eq.Taxa de falta&status=in.(pending,paid)`)}catch(_){}
+      if(amt>0&&oldFee.some(x=>x.status==="paid")){m.remove();await done?.();return}
+      for(const o of oldFee.filter(x=>x.status==="pending"))await api(`finance_movements?id=eq.${o.id}`,{method:"PATCH",body:JSON.stringify({status:"cancelled"})}).catch(()=>null);
       if(amt>0)await api("finance_movements",{method:"POST",body:JSON.stringify({kind:"income",movement_date:todayLocal(),description:`Taxa de falta — ${b.client_name||b.client_phone||"cliente"} (${formatBookingDateBR(b.date)})`,category:"Taxa de falta",amount:amt,payment_method:"other",status:"pending",due_date:todayLocal(),booking_id:b.id,created_by:uid()})});
       m.remove();await done?.();
-    }catch(err){alert("Não foi possível concluir: "+err.message)}
+    }catch(err){m.__busy=false;m.querySelectorAll("button").forEach(x=>x.disabled=false);alert("Não foi possível concluir: "+err.message)}
+  });
+}
+async function noShowFeeReceiveDialog(b,mv,done){
+  document.querySelector(".nsm")?.remove();await ensurePM();
+  const L=payList(),m=document.createElement("div");m.className="nsm";
+  m.innerHTML=`<div class="nsm-card"><h3>Receber taxa de falta</h3><p>${esc(b.client_name||"Cliente")} · ${fm(mv.amount)}</p>${L.map(x=>`<button type="button" data-fp="${esc(x[0])}"><b>${x[2]} ${esc(x[1])}</b><span>Marca a taxa como recebida agora</span></button>`).join("")}<button type="button" class="ns-x" data-fp="x">Voltar</button></div>`;
+  document.body.appendChild(m);
+  m.addEventListener("click",async e=>{
+    if(e.target===m){m.remove();return}
+    const bt=e.target.closest("[data-fp]");if(!bt||bt.disabled||m.__busy)return;const k=bt.dataset.fp;
+    if(k==="x"){m.remove();return}
+    m.__busy=true;m.querySelectorAll("button").forEach(x=>x.disabled=true);
+    try{
+      await api(`finance_movements?id=eq.${mv.id}`,{method:"PATCH",body:JSON.stringify({status:"paid",movement_date:todayLocal(),...payMv(k)})});
+      if(["cash","card"].includes(payKind(k)))await api("finance_movements",{method:"POST",body:JSON.stringify({...payMv(k),movement_date:todayLocal(),status:"paid",created_by:uid(),kind:"pro_labore",description:"Retirada automática — Taxa de falta "+(b.client_name||""),category:"Retirada do proprietário",amount:mv.amount})});
+      m.remove();await done?.();
+    }catch(err){m.__busy=false;m.querySelectorAll("button").forEach(x=>x.disabled=false);alert("Não foi possível concluir: "+err.message)}
   });
 }
 function mountSplit(host,getTotal,onState){
