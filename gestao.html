@@ -839,7 +839,11 @@ async function showHistory(phone){try{let h=await api(`bookings?select=id,date,s
 
 async function clientStats(phone){
   const bks=await api(`bookings?select=id,date,start_min,end_min,status,services,total&client_phone=eq.${encodeURIComponent(phone)}&order=date.desc,start_min.desc`);
-  let cls=[];try{if(bks.length)cls=await api(`finance_booking_closures?select=booking_id,amount_paid,balance_due&booking_id=in.(${bks.map(x=>x.id).join(",")})`)}catch(e){}
+  let cls=[];try{if(bks.length)cls=await api(`finance_booking_closures?select=booking_id,amount_paid,balance_due,payment_parts&booking_id=in.(${bks.map(x=>x.id).join(",")})`)}catch(e){}
+  const enc=encodeURIComponent(phone);let pkR=[],crR=[],feR=[];
+  try{pkR=await api(`client_packages?select=purchased_price&client_phone=eq.${enc}&status=neq.cancelled`)}catch(e){}
+  try{crR=await api(`client_credits?select=amount&client_phone=eq.${enc}&description=ilike.${encodeURIComponent('Venda de crédito*')}&status=neq.cancelled`)}catch(e){}
+  try{if(bks.length)feR=await api(`finance_movements?select=amount&status=eq.paid&category=eq.${encodeURIComponent('Taxa de falta')}&booking_id=in.(${bks.map(x=>x.id).join(",")})`)}catch(e){}
   const cmap={};cls.forEach(x=>cmap[String(x.booking_id)]=x);
   const live=bks.filter(notCancelled);
   const sc=b=>statusClass(b.status),ns=b=>["no_show","nao_compareceu","faltou"].includes(normalizedStatus(b.status));
@@ -848,7 +852,8 @@ async function clientStats(phone){
   const scheduled=live.filter(b=>["pending","confirmed"].includes(sc(b))&&!ns(b)).sort((a,b)=>a.date.localeCompare(b.date)||a.start_min-b.start_min);
   const owing=[];let owed=0;
   live.filter(b=>!ns(b)).forEach(b=>{const cl=cmap[String(b.id)];let v=0;if(cl)v=Number(cl.balance_due||0);else if(sc(b)==="completed")v=Number(b.total||0);if(v>0){owing.push({b,v});owed+=v}});
-  const spent=cls.reduce((a,x)=>a+Number(x.amount_paid||0),0);
+  const spentCl=cls.reduce((a,x)=>{const cr=(Array.isArray(x.payment_parts)?x.payment_parts:[]).filter(p=>p&&p.method==="credit").reduce((b,p)=>b+Number(p.amount||0),0);return a+Math.max(0,Number(x.amount_paid||0)-cr)},0);
+  const spent=Math.round((spentCl+pkR.reduce((a,x)=>a+Number(x.purchased_price||0),0)+crR.reduce((a,x)=>a+Number(x.amount||0),0)+feR.reduce((a,x)=>a+Number(x.amount||0),0))*100)/100;
   const base=attended.length+noshows.length;
   let badge;
   if(base===0)badge={cls:"new",t:"🆕 Cliente novo",s:"Ainda sem histórico de atendimentos."};
@@ -985,7 +990,41 @@ const EYE_SVG='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" strok
 function bindPkgCards(root,phone,reload){
  root.querySelectorAll("[data-cpk]").forEach(card=>card.onclick=()=>{
   const id=Number(card.dataset.cpk);
-  popMenu(card,[{icon:X_SVG,title:"Cancelar pacote",cls:"danger",fn:()=>cancelClientPackage(id,phone,reload)},{icon:EYE_SVG,title:"Ver pacote",fn:()=>viewClientPackage(id)}]);
+  popMenu(card,[{icon:ICO.cal,title:"Estender prazo",fn:()=>extendPackageDialog(id,reload)},{icon:X_SVG,title:"Cancelar pacote",cls:"danger",fn:()=>cancelClientPackage(id,phone,reload)},{icon:EYE_SVG,title:"Ver pacote",fn:()=>viewClientPackage(id)}]);
+ });
+}
+async function extendPackageDialog(id,reload){
+ document.querySelector(".nsm")?.remove();
+ let cp;try{cp=(await api(`client_packages?select=*&id=eq.${id}`))[0]}catch(e){}
+ if(!cp){alert("Pacote não encontrado.");return}
+ if(cp.status==="cancelled"||cp.status==="used"){alert("Esse pacote já foi "+(cp.status==="used"?"totalmente usado":"cancelado")+".");return}
+ if(!cp.expires_at){alert("Esse pacote ainda não tem vencimento: a validade começa a contar no 1º uso. Não precisa estender.");return}
+ const old=new Date(cp.expires_at),now=new Date(),lapsed=old<now,base=lapsed?now:old;
+ const nd=n=>{const d=new Date(base.getTime());d.setDate(d.getDate()+n);return d};
+ const br=d=>d.toLocaleDateString("pt-BR");
+ const m=document.createElement("div");m.className="nsm";
+ m.innerHTML=`<div class="nsm-card"><h3>Estender prazo</h3><p>${esc(cp.package_name)}<br>${lapsed?"Venceu em":"Vence em"} <b>${br(old)}</b>${lapsed?" · a extensão conta a partir de hoje":""}</p>
+ <div class="field"><label>Quantos dias a mais?</label><input id="ex-days" type="number" inputmode="numeric" min="1" max="365" value="14"></div>
+ <div class="pay-hint" style="margin:6px 0">Novo vencimento: <b id="ex-new"></b></div>
+ <div class="field"><label>Motivo *</label><textarea id="ex-reason" rows="3" placeholder="Ex.: barbearia fechada nas primeiras semanas de janeiro" style="width:100%"></textarea></div>
+ <div id="ex-err" class="notice error hidden"></div>
+ <div class="dlg-foot"><button type="button" data-ns="x">Voltar</button><button type="button" id="ex-ok" class="primary">Estender</button></div></div>`;
+ document.body.appendChild(m);
+ const q=s=>m.querySelector(s),upd=()=>{const n=Math.floor(Number(q("#ex-days").value)||0);q("#ex-new").textContent=n>0?br(nd(n)):"—"};upd();q("#ex-days").oninput=upd;
+ m.addEventListener("click",async e=>{
+  if(e.target===m||e.target.closest("[data-ns=x]")){m.remove();return}
+  if(!e.target.closest("#ex-ok")||m.__busy)return;
+  const n=Math.floor(Number(q("#ex-days").value)||0),why=q("#ex-reason").value.trim(),er=q("#ex-err");
+  if(!(n>0&&n<=365)){er.textContent="Informe de 1 a 365 dias.";er.classList.remove("hidden");return}
+  if(why.length<3){er.textContent="Escreva o motivo da extensão.";er.classList.remove("hidden");return}
+  m.__busy=true;q("#ex-ok").disabled=true;
+  try{
+   const ne=nd(n).toISOString();
+   const patch={expires_at:ne};if(cp.status==="expired")patch.status="active";
+   await api(`client_packages?id=eq.${id}`,{method:"PATCH",body:JSON.stringify(patch)});
+   await api("client_package_extensions",{method:"POST",body:JSON.stringify({client_package_id:id,old_expires_at:cp.expires_at,new_expires_at:ne,days:n,reason:why,created_by:uid()})});
+   m.remove();await reload?.();
+  }catch(err){m.__busy=false;q("#ex-ok").disabled=false;er.textContent="Não foi possível estender: "+err.message;er.classList.remove("hidden")}
  });
 }
 async function viewClientPackage(id){
@@ -999,10 +1038,11 @@ async function viewClientPackage(id){
   let bks=[];if(reds.length)bks=await api(`bookings?select=id,date,start_min&id=in.(${[...new Set(reds.map(r=>r.booking_id))].join(",")})`).catch(()=>[]);
   const stTxt={active:"Ativo",used:"Totalmente usado",cancelled:"Cancelado",expired:"Vencido"}[cp.status]||cp.status;
   const val=cp.expires_at?"até "+pkgDateBR(cp.expires_at):(cp.validity_start_mode==="first_use"?"validade a partir do 1º uso":"sem validade");
+  let exts=[];try{exts=await api(`client_package_extensions?select=*&client_package_id=eq.${id}&order=created_at.desc`)}catch(e){}
   const use=reds.map(r=>{const bk=bks.find(x=>String(x.id)===String(r.booking_id)),it=its.find(i=>i.id===r.client_package_service_id);return {d:bk?bk.date:"",t:`${bk?pkgDateBR(bk.date)+" · "+hm(bk.start_min):"—"} — ${esc(it?it.service_name:"Serviço")} ×${Number(r.quantity)}`}}).sort((a,b)=>b.d.localeCompare(a.d));
   m.querySelector(".nsm-card").innerHTML=`<h3>${esc(cp.package_name)}</h3><p>${esc(stTxt)} · ${esc(val)}<br>Comprado em ${pkgDateBR(cp.purchased_at)} por ${fm(cp.purchased_price)}</p>
   <div class="cpk-i" style="margin-bottom:10px">${its.map(i=>`<span class="${Number(i.quantity_remaining)<=0?"z":""}">${esc(i.service_name)} ${Number(i.quantity_remaining)}/${Number(i.quantity_purchased)}</span>`).join("")}</div>
-  <h3 style="font-size:15px;margin:6px 0">Utilizações</h3>${use.length?use.map(u=>`<div class="muted" style="margin:3px 0">${u.t}</div>`).join(""):`<div class="muted">Ainda não utilizado.</div>`}
+  ${exts.length?`<h3 style="font-size:15px;margin:6px 0">Prazo estendido</h3>${exts.map(x=>`<div class="muted" style="margin:3px 0">+${x.days} dia(s) em ${pkgDateBR(x.created_at)} (até ${pkgDateBR(x.new_expires_at)}) — ${esc(x.reason)}</div>`).join("")}`:""}<h3 style="font-size:15px;margin:6px 0">Utilizações</h3>${use.length?use.map(u=>`<div class="muted" style="margin:3px 0">${u.t}</div>`).join(""):`<div class="muted">Ainda não utilizado.</div>`}
   <div class="dlg-foot"><button type="button" data-ns="x">Fechar</button></div>`;
  }catch(e){m.querySelector(".nsm-card").innerHTML=`<h3>Pacote</h3><p class="error">${esc(e.message)}</p><div class="dlg-foot"><button type="button" data-ns="x">Fechar</button></div>`}
 }
@@ -1035,10 +1075,10 @@ async function clientPkgsHtml(phone,manage){
   if(!cps.length)return `<div class="muted">Nenhum pacote comprado.</div>`;
   const its=await api(`client_package_services?select=*&client_package_id=in.(${cps.map(p=>p.id).join(",")})`);
   const now=new Date(),act=cps.filter(p=>p.status==="active");
-  const live=act.filter(p=>!p.expires_at||new Date(p.expires_at)>now),old=cps.length-live.length;
+  const live0=act.filter(p=>!p.expires_at||new Date(p.expires_at)>now),lapsed=act.filter(p=>p.expires_at&&new Date(p.expires_at)<=now&&its.some(i=>i.client_package_id===p.id&&Number(i.quantity_remaining)>0)),live=live0.concat(manage?lapsed:[]),old=cps.length-live.length;
   const card=p=>{const mine=its.filter(i=>i.client_package_id===p.id).sort((a,b)=>String(a.service_name).localeCompare(String(b.service_name),"pt"));const wait=pkgBlockedG(p,act);
    const val=p.expires_at?"até "+pkgDateBR(p.expires_at):(p.validity_start_mode==="first_use"?"validade a partir do 1º uso":"sem validade");
-   return `<div class="cpk${wait?" wait":""}"${manage?` data-cpk="${p.id}"`:""}><div class="cpk-h"><b>${esc(p.package_name)}</b><small>${wait?"em espera (sequência)":esc(val)}</small></div><div class="cpk-i">${mine.map(i=>`<span class="${Number(i.quantity_remaining)<=0?"z":""}">${esc(i.service_name)} ${Number(i.quantity_remaining)}/${Number(i.quantity_purchased)}</span>`).join("")}</div></div>`};
+   return `<div class="cpk${wait?" wait":""}"${manage?` data-cpk="${p.id}"`:""}><div class="cpk-h"><b>${esc(p.package_name)}</b><small>${wait?"em espera (sequência)":(p.expires_at&&new Date(p.expires_at)<=now?"vencido em "+pkgDateBR(p.expires_at)+" · toque para estender":esc(val))}</small></div><div class="cpk-i">${mine.map(i=>`<span class="${Number(i.quantity_remaining)<=0?"z":""}">${esc(i.service_name)} ${Number(i.quantity_remaining)}/${Number(i.quantity_purchased)}</span>`).join("")}</div></div>`};
   return (live.length?live.map(card).join(""):`<div class="muted">Nenhum pacote ativo.</div>`)+(old?`<div class="muted" style="margin-top:4px">${old} pacote(s) encerrado(s) (usados, vencidos ou cancelados).</div>`:"");
  }catch(e){return `<div class="muted">Pacotes indisponíveis.</div>`}
 }
